@@ -26,3 +26,21 @@ exports.getPayments = async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 };
+
+// Reverse a mistaken payment
+exports.reversePayment = async (req, res) => {
+    if (req.role === 'agent') return res.status(403).json({ error: 'Agents cannot reverse payments' });
+    
+    const { payment_id, reason } = req.body;
+
+    try {
+        await executeSecureQuery(
+            req.role,
+            `CALL app.sp_reverse_payment($1, $2)`,
+            [payment_id, reason]
+        );
+        res.json({ message: 'Payment reversed successfully. You can now enter the correct amount.' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+};

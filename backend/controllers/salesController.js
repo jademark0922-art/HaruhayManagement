@@ -68,3 +68,39 @@ exports.archiveSale = async (req, res) => {
     }
 };
 
+// 3. Get the specific remaining balance for a client's sale
+exports.getClientBalance = async (req, res) => {
+    if (!['admin', 'treasurer'].includes(req.role)) {
+        return res.status(403).json({ error: 'Agents cannot view financial data.' });
+    }
+
+    const { sale_id } = req.params;
+
+    try {
+        const query = `
+            SELECT 
+                s.id AS sale_id,
+                c.full_name AS client_name,
+                p.title_no AS property_title,
+                s.sale_price,
+                COALESCE(SUM(pay.amount), 0) AS total_paid,
+                (s.sale_price - COALESCE(SUM(pay.amount), 0)) AS remaining_balance
+            FROM app.sales s
+            JOIN app.clients c ON s.client_id = c.id
+            JOIN app.properties p ON s.property_id = p.id
+            LEFT JOIN app.payments pay ON s.id = pay.sale_id
+            WHERE s.id = $1
+            GROUP BY s.id, c.full_name, p.title_no, s.sale_price;
+        `;
+        
+        const result = await executeSecureQuery(req.role, query, [sale_id]);
+        
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Sale not found' });
+        }
+
+        res.json(result.rows[0]);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+};
