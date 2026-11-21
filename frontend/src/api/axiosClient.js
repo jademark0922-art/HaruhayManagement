@@ -1,36 +1,49 @@
 // src/api/axiosClient.js
 import axios from 'axios';
 
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+const TOKEN_KEY = 'haruhay_token';
+const ROLE_KEY = 'haruhay_role';
+
 const axiosClient = axios.create({
-    baseURL: 'http://localhost:3000/api',
-    headers: { 'Content-Type': 'application/json' },
+  baseURL: BASE_URL,
+  headers: { 'Content-Type': 'application/json' },
 });
 
-// Request Interceptor: Attach the token
 axiosClient.interceptors.request.use((config) => {
-    const token = localStorage.getItem('haruhay_token'); // Use a specific key
-    if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
 });
 
-// Response Interceptor: Handle global auth/rate-limit errors
 axiosClient.interceptors.response.use(
-    (response) => response,
-    (error) => {
-        if (error.response?.status === 401) {
-            // Token expired or blacklisted — force logout
-            localStorage.removeItem('haruhay_token');
-            localStorage.removeItem('haruhay_role');
-            window.location.href = '/'; // Redirect to login
-        }
-        if (error.response?.status === 429) {
-            // Rate limited — throw a user-friendly error for the UI to catch
-            return Promise.reject(new Error('Too many attempts. Please wait 15 minutes.'));
-        }
-        return Promise.reject(error);
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(ROLE_KEY);
+      // Hard redirect so all React state is dropped — safe against stale tokens
+      if (window.location.pathname !== '/') {
+        window.location.href = '/';
+      }
     }
+
+    if (error.response?.status === 429) {
+      return Promise.reject(
+        new Error('Too many login attempts. Please wait 15 minutes and try again.')
+      );
+    }
+
+    // Surface backend error messages when available
+    const message =
+      error.response?.data?.error ||
+      error.response?.data?.message ||
+      error.message ||
+      'Something went wrong.';
+    return Promise.reject(new Error(message));
+  }
 );
 
 export default axiosClient;
