@@ -19,8 +19,34 @@ exports.createProperty = async (req, res) => {
 // Fetch ONLY Active Properties
 exports.getProperties = async (req, res) => {
     try {
-        const result = await executeSecureQuery(req.role, `SELECT * FROM app.properties WHERE is_archived = FALSE`);
-        res.json(result.rows);
+        // 1. Read search, page, and limit from the URL
+        const search = req.query.search || ''; 
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const offset = (page - 1) * limit;
+
+        // 2. Query the database with BOTH search filtering and pagination
+        const query = `
+            SELECT * FROM app.properties 
+            WHERE is_archived = FALSE 
+            AND location ILIKE $1
+            LIMIT $2 OFFSET $3
+        `;
+        
+        const result = await executeSecureQuery(
+            req.role, 
+            query, 
+            [`%${search}%`, limit, offset]
+        );
+        
+        // 3. Return the paginated results
+        res.json({
+            page: page,
+            limit: limit,
+            search: search,
+            total_returned: result.rowCount,
+            results: result.rows
+        });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
