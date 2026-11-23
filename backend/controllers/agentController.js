@@ -35,3 +35,15 @@ exports.getArchivedAgents = async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 };
+
+// Archive an agent (admin or treasurer)
+exports.archiveAgent = async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid agent id' });
+    try {
+        await executeSecureQuery(req.role, `CALL app.sp_archive_agent($1)`, [id]);
+        res.json({ message: 'Agent archived.' });
+    } catch (err) {
+        res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
+    }
+};

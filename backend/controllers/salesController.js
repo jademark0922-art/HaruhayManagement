@@ -57,14 +57,10 @@ exports.archiveSale = async (req, res) => {
     }
     const { sale_id } = req.body;
     try {
-        await executeSecureQuery(
-            req.role,
-            `UPDATE app.sales SET is_archived = TRUE WHERE id = $1`,
-            [sale_id]
-        );
+        await executeSecureQuery(req.role, `CALL app.sp_archive_sale($1)`, [sale_id]);
         res.json({ message: 'Sale archived successfully!' });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
     }
 };
 

@@ -35,3 +35,15 @@ exports.getArchivedClients = async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 };
+
+// Archive a client (admin or treasurer). Blocked while the client has an active sale.
+exports.archiveClient = async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid client id' });
+    try {
+        await executeSecureQuery(req.role, `CALL app.sp_archive_client($1)`, [id]);
+        res.json({ message: 'Client archived.' });
+    } catch (err) {
+        res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
+    }
+};
