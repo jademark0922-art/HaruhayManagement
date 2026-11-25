@@ -5,7 +5,8 @@ const requireAuth = require('../middleware/auth');
 
 router.post('/', requireAuth.only('admin', 'treasurer'), clientController.createClient);
 router.get('/', requireAuth.only('admin', 'treasurer'), clientController.getClients);
-router.get('/archived', requireAuth.only('admin', 'treasurer'), clientController.getArchivedClients); // ADDED
+router.get('/archived', requireAuth.only('admin', 'treasurer'), clientController.getArchivedClients);
 router.put('/:id/archive', requireAuth.only('admin', 'treasurer'), clientController.archiveClient);
+router.put('/:id/restore', requireAuth.only('admin', 'treasurer'), clientController.restoreClient);
 
 module.exports = router;

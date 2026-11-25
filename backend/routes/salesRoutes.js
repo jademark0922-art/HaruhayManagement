@@ -7,8 +7,9 @@ router.post('/', requireAuth.only('admin', 'treasurer'), salesController.createS
 router.get('/', requireAuth.only('admin', 'treasurer'), salesController.getSales);
 router.get('/archived', requireAuth.only('admin', 'treasurer'), salesController.getArchivedSales);
 router.put('/archive', requireAuth.only('admin', 'treasurer'), salesController.archiveSale);
+router.put('/restore', requireAuth.only('admin', 'treasurer'), salesController.restoreSale);
 
-// NEW ROUTE: Fetch specific client balance by Sale ID
+// Fetch specific client balance by Sale ID
 router.get('/:sale_id/balance', requireAuth.only('admin', 'treasurer'), salesController.getClientBalance);
 
 module.exports = router;

@@ -361,7 +361,44 @@ const swaggerDocument = {
                 requestBody: obj({ confirm: { type: 'string', example: 'DELETE' } }, ['confirm']),
                 responses: { 200: R('Summary of what was deleted and what was kept'), 400: R('Missing confirm'), ...std }
             }
-        }
+        },
+
+        '/api/properties/{id}/restore': {
+            put: {
+                summary: 'Restore an archived lot',
+                description: STAFF + ' Blocked if another active lot uses the same location, block and lot.',
+                tags: ['Properties'],
+                parameters: [idParam()],
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
+        '/api/clients/{id}/restore': {
+            put: {
+                summary: 'Restore an archived client',
+                description: STAFF,
+                tags: ['Clients'],
+                parameters: [idParam()],
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
+        '/api/agents/{id}/restore': {
+            put: {
+                summary: 'Restore an archived agent',
+                description: STAFF,
+                tags: ['Agents'],
+                parameters: [idParam()],
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
+        '/api/sales/restore': {
+            put: {
+                summary: 'Restore an archived sale',
+                description: STAFF + ' The lot, client and agent must not be archived, and the lot must have no other active sale. The lot becomes sold again.',
+                tags: ['Sales'],
+                requestBody: obj({ sale_id: { type: 'integer', example: 1 } }, ['sale_id']),
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
     }
 };
 

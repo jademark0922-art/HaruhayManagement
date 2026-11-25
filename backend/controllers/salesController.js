@@ -64,6 +64,21 @@ exports.archiveSale = async (req, res) => {
     }
 };
 
+// Restore an archived sale (admin or treasurer). The lot, client and agent must not be archived.
+exports.restoreSale = async (req, res) => {
+    if (!['admin', 'treasurer'].includes(req.role)) {
+        return res.status(403).json({ error: 'Only Admin or Treasurer can restore sales.' });
+    }
+    const sale_id = parseInt(req.body?.sale_id);
+    if (!Number.isInteger(sale_id)) return res.status(400).json({ error: 'Invalid sale_id' });
+    try {
+        await executeSecureQuery(req.role, `CALL app.sp_restore_sale($1)`, [sale_id]);
+        res.json({ message: 'Sale restored.' });
+    } catch (err) {
+        res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
+    }
+};
+
 // 3. Get the specific remaining balance for a client's sale
 exports.getClientBalance = async (req, res) => {
     if (!['admin', 'treasurer'].includes(req.role)) {

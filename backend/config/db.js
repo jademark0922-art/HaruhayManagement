@@ -1,10 +1,26 @@
+const fs = require('fs');
+const path = require('path');
 const { Pool } = require('pg');
 require('dotenv').config();
 
+// SSL settings for the database connection:
+//   DB_SSL=false           -> no SSL (LOCAL test database only)
+//   DB_SSL_CA_PATH=<file>  -> SSL with full certificate checking (recommended for Supabase).
+//                             Put the Supabase CA certificate file in backend/certs/ and
+//                             set DB_SSL_CA_PATH=certs/yourfile.crt
+//   (neither)              -> SSL on, certificate NOT checked (works, but weaker)
+function buildSsl() {
+  if (process.env.DB_SSL === 'false') return false;
+  if (process.env.DB_SSL_CA_PATH) {
+    const caFile = path.resolve(__dirname, '..', process.env.DB_SSL_CA_PATH);
+    return { ca: fs.readFileSync(caFile, 'utf8'), rejectUnauthorized: true };
+  }
+  return { rejectUnauthorized: false };
+}
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  // DB_SSL=false is for a LOCAL test database only. Hosted databases (Supabase) keep SSL on.
-  ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false }
+  ssl: buildSsl()
 });
 
 async function executeSecureQuery(role, queryText, queryParams = []) {

@@ -2,10 +2,11 @@ require('dotenv').config({ path: require('path').join(__dirname, '.env') }); // 
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const morgan = require('morgan'); // NEW: Request Logging
 const rateLimit = require('express-rate-limit');
 const swaggerUi = require('swagger-ui-express');
 const swaggerDocument = require('./config/swagger');
-const { pool } = require('./config/db'); // Needed for the cleanup job
+const { pool } = require('./config/db'); 
 
 // Import Routes
 const authRoutes = require('./routes/authRoutes');
@@ -19,6 +20,7 @@ const ledgerRoutes = require('./routes/ledgerRoutes');
 const documentRoutes = require('./routes/documentRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const reportRoutes = require('./routes/reportRoutes');
+const healthRoutes = require('./routes/healthRoutes');
 
 const app = express();
 
@@ -36,6 +38,9 @@ app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
 
 app.use(express.json({ limit: '100kb' }));
 
+// NEW: Morgan Logger (Logs every HTTP request to the terminal)
+app.use(morgan('dev'));
+
 // General limit for the whole API (login has its own, stricter limit)
 app.use('/api', rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -51,6 +56,7 @@ if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_DOCS === 'true')
 }
 
 // 3. Mount Application Routes
+app.use('/api/health', healthRoutes); // NEW: Health Check Mounted!
 app.use('/api', authRoutes);
 app.use('/api/properties', propertyRoutes);
 app.use('/api/sales', salesRoutes);
@@ -75,6 +81,23 @@ setInterval(async () => {
     }
 }, 60 * 60 * 1000);
 
-// 5. Start Server
+// ====================================================================
+// NEW: 5. 404 CATCH-ALL & GLOBAL ERROR HANDLER
+// ====================================================================
+
+// Catch-All for invalid URLs (Must be placed after all your routes!)
+app.use((req, res, next) => {
+    res.status(404).json({ error: 'API Endpoint Not Found. Please check the URL.' });
+});
+
+// Global Error Handler (Must be the last piece of middleware)
+app.use((err, req, res, next) => {
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON in the request body.' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large.' });
+    console.error('Server Error:', err.stack);
+    res.status(500).json({ error: 'Something went wrong on the server. Please try again later.' });
+});
+
+// 6. Start Server
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`Backend running on http://localhost:${PORT}`));

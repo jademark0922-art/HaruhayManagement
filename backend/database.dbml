@@ -1,0 +1,205 @@
+// ====================================================================
+// HARUHAY REALTY MANAGEMENT SYSTEM - COMPLETE DATA DICTIONARY
+// ====================================================================
+
+Table "app"."properties" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the property']
+  "title_no" text [unique, not null, note: 'TCT or OCT number from the Registry of Deeds']
+  "location" text [not null, note: 'City or Municipality of the land']
+  "area_sqm" numeric(12,2) [not null, note: 'Total lot area in square meters']
+  "description" text [note: 'Detailed text description of the property features']
+  "asking_price" numeric(14,2) [not null, note: 'Selling price of the lot']
+  "status" text [not null, note: 'Current state: available, reserved, or sold']
+  "is_archived" bool [not null, note: 'Soft delete flag. If true, it is hidden from active lists']
+  "created_at" timestamptz [not null, note: 'Timestamp when the property was added']
+  "updated_at" timestamptz [not null, note: 'Timestamp when the property was last edited']
+  "features" jsonb [note: 'Flexible JSONB data for custom features (e.g., corner lot, fenced)']
+  "block_no" text [note: 'Block number of the property']
+  "lot_no" text [note: 'Lot number of the property']
+
+  Indexes {
+    status [type: btree, name: "idx_properties_status"]
+  }
+  Note: 'Stores all land and property listings for Haruhay Realty.'
+}
+
+Table "app"."property_photos" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the photo']
+  "property_id" int8 [not null, note: 'Links the photo to a specific property']
+  "file_url" text [not null, note: 'URL to the image in Supabase Storage']
+  "caption" text [note: 'Brief description of what the photo shows (e.g., Front gate)']
+  "created_at" timestamptz [not null, note: 'Timestamp when the photo was uploaded']
+
+  Indexes {
+    property_id [type: btree, name: "idx_property_photos_property"]
+  }
+  Note: 'Stores images associated with the land listings.'
+}
+
+Table "app"."agents" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the agent']
+  "name" text [unique, not null, note: 'Full name of the real estate agent']
+  "is_active" bool [not null, note: 'Flag to determine if the agent is currently active']
+  "contact_no" text [note: 'Agent phone number']
+  "address" text [note: 'Agent residential or office address']
+  "is_archived" bool [not null, note: 'Soft delete flag. If true, hidden from active lists']
+  Note: 'Stores information about the real estate agents.'
+}
+
+Table "app"."clients" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the client']
+  "full_name" text [not null, note: 'Full name of the buyer']
+  "contact_no" text [not null, note: 'Client phone number']
+  "address" text [note: 'Client residential address']
+  "created_at" timestamptz [not null, note: 'Timestamp when the client was added']
+  "is_archived" bool [not null, note: 'Soft delete flag. If true, hidden from active lists']
+  Note: 'Stores personal information of the buyers.'
+}
+
+Table "app"."sales" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the sale']
+  "property_id" int8 [not null, note: 'Links to the property being sold']
+  "client_id" int8 [not null, note: 'Links to the client buying the property']
+  "agent_id" int8 [note: 'Links to the agent who closed the sale']
+  "sale_price" numeric(14,2) [not null, note: 'Total agreed selling price']
+  "commission_amount" numeric(14,2) [not null, note: 'Agent commission (manually inputted by Admin)']
+  "payment_type" text [not null, note: 'cash or installment']
+  "sale_date" date [not null, note: 'Date the sale was officially recorded']
+  "is_archived" bool [not null, note: 'Soft delete flag']
+  "created_at" timestamptz [not null, note: 'Timestamp when the record was created']
+
+  Indexes {
+    agent_id [type: btree, name: "idx_sales_agent"]
+    client_id [type: btree, name: "idx_sales_client"]
+    property_id [type: btree, name: "idx_sales_property"]
+  }
+  Note: 'Links a property to a client and an agent.'
+}
+
+Table "app"."payment_schedules" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the schedule']
+  "sale_id" int8 [not null, note: 'Links to the parent sale']
+  "due_date" date [not null, note: 'The month and year the payment is due']
+  "amount_due" numeric(14,2) [not null, note: 'The fixed monthly amount to be paid']
+  "status" text [not null, note: 'pending or paid']
+  "created_at" timestamptz [not null, note: 'Timestamp when the schedule was generated']
+
+  Indexes {
+    sale_id [type: btree, name: "idx_schedules_sale"]
+  }
+  Note: 'Auto-generated monthly amortization schedules for installment sales.'
+}
+
+Table "app"."cash_accounts" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the cash account']
+  "account_name" text [unique, not null, note: 'Cash on Hand or Cash in Bank']
+  "created_at" timestamptz [not null, note: 'Timestamp when the account was initialized']
+  Note: 'The two main cash buckets for the business.'
+}
+
+Table "app"."payments" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the payment']
+  "sale_id" int8 [not null, note: 'Links to the parent sale']
+  "schedule_id" int8 [note: 'Links to the specific monthly schedule being paid']
+  "amount" numeric(14,2) [not null, note: 'Amount of money received (or reversed, if negative)']
+  "payment_date" date [not null, note: 'Date the payment was received']
+  "account_id" int8 [not null, note: 'Links to the cash account where money was deposited']
+  "recorded_by" text [note: 'Role of the user who recorded the payment']
+  "created_at" timestamptz [not null, note: 'Timestamp when the payment was recorded']
+  "reversal_of" int8 [unique, note: 'Links a reversal entry to the original mistaken payment']
+  "reversal_reason" text [note: 'The reason why this payment was reversed (e.g., Typo error)']
+
+  Indexes {
+    account_id [type: btree, name: "idx_payments_account"]
+    sale_id [type: btree, name: "idx_payments_sale"]
+    schedule_id [type: btree, name: "idx_payments_schedule"]
+  }
+  Note: 'Records actual cash received from clients.'
+}
+
+Table "app"."expenses" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the expense']
+  "category" text [not null, note: 'salary, commission, or operational']
+  "amount" numeric(14,2) [not null, note: 'Amount of money spent']
+  "expense_date" date [not null, note: 'Date the expense occurred']
+  "description" text [note: 'Details about the expense']
+  "account_id" int8 [not null, note: 'Links to the cash account where money was deducted']
+  "created_at" timestamptz [not null, note: 'Timestamp when the expense was recorded']
+
+  Indexes {
+    account_id [type: btree, name: "idx_expenses_account"]
+  }
+  Note: 'Tracks all business expenses (salaries, commissions, etc.).'
+}
+
+Table "app"."ledger_entries" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the ledger entry']
+  "account_id" int8 [not null, note: 'Links to the cash account affected']
+  "entry_date" date [not null, note: 'Date the ledger entry was posted']
+  "amount" numeric(14,2) [not null, note: 'Positive for IN (revenue), Negative for OUT (expense)']
+  "source_type" text [not null, note: 'payment, expense, or transfer']
+  "source_id" int8 [not null, note: 'ID of the payment/expense that triggered this entry']
+  "created_at" timestamptz [not null, note: 'Timestamp when the entry was posted']
+
+  Indexes {
+    account_id [type: btree, name: "idx_ledger_account"]
+    (source_type, source_id) [type: btree, name: "idx_ledger_source"]
+  }
+  Note: 'The immutable financial ledger. Cannot be edited or deleted.'
+}
+
+Table "app"."documents" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the document']
+  "sale_id" int8 [not null, note: 'Links to the parent sale']
+  "doc_type" text [not null, note: 'Deed of Sale, BIR eCAR, Land Title Transfer, etc.']
+  "status" text [not null, note: 'Pending, In Progress, or Complete']
+  "physical_location" text [note: 'Current physical location of the paper document']
+  "notes" text [note: 'Additional comments regarding the document status']
+  "updated_at" timestamptz [not null, note: 'Timestamp when the document status was last updated']
+
+  Indexes {
+    sale_id [type: btree, name: "idx_documents_sale"]
+  }
+  Note: 'Tracks the legal checklist and location of physical documents.'
+}
+
+Table "app"."blacklisted_tokens" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the blacklist entry']
+  "token" text [unique, not null, note: 'The invalidated JWT string']
+  "blacklisted_at" timestamptz [not null, note: 'Timestamp when the user logged out']
+  "expires_at" timestamptz [note: 'Timestamp when the token would naturally expire']
+
+  Indexes {
+    expires_at [type: btree, name: "idx_blacklist_expires"]
+    expires_at [type: btree, name: "idx_blacklisted_tokens_expires"]
+  }
+  Note: 'Stores logged-out tokens to prevent them from being reused.'
+}
+
+Table "audit"."change_log" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the audit log entry']
+  "table_name" text [not null, note: 'The table that was modified']
+  "action" text [not null, note: 'INSERT, UPDATE, or DELETE']
+  "actor_role" text [note: 'The role of the user who made the change']
+  "old_data" jsonb [note: 'JSONB snapshot of the record before the change']
+  "new_data" jsonb [note: 'JSONB snapshot of the record after the change']
+  "changed_at" timestamptz [not null, note: 'Timestamp when the change occurred']
+  Note: 'The append-only audit trail automatically managed by PostgreSQL triggers.'
+}
+
+// ====================================================================
+// FOREIGN KEY RELATIONSHIPS (REFERENCES)
+// ====================================================================
+
+Ref: app.documents.sale_id > app.sales.id
+Ref: app.expenses.account_id > app.cash_accounts.id
+Ref: app.ledger_entries.account_id > app.cash_accounts.id
+Ref: app.payment_schedules.sale_id > app.sales.id
+Ref: app.payments.account_id > app.cash_accounts.id
+Ref: app.payments.reversal_of > app.payments.id
+Ref: app.payments.sale_id > app.sales.id
+Ref: app.payments.schedule_id > app.payment_schedules.id
+Ref: app.property_photos.property_id > app.properties.id
+Ref: app.sales.agent_id > app.agents.id
+Ref: app.sales.client_id > app.clients.id
+Ref: app.sales.property_id > app.properties.id

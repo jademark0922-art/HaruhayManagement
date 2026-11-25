@@ -12,5 +12,6 @@ router.get('/archived', requireAuth.only('admin', 'treasurer'), propertyControll
 router.post('/:id/photos', requireAuth.only('admin', 'treasurer'), propertyController.addPhoto);
 router.put('/:id/status', requireAuth.only('admin', 'treasurer'), propertyController.setStatus);
 router.put('/:id/archive', requireAuth.only('admin', 'treasurer'), propertyController.archiveProperty);
+router.put('/:id/restore', requireAuth.only('admin', 'treasurer'), propertyController.restoreProperty);
 
 module.exports = router;

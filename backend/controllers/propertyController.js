@@ -150,3 +150,16 @@ exports.archiveProperty = async (req, res) => {
         res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
     }
 };
+
+
+// Restore an archived property (admin or treasurer).
+exports.restoreProperty = async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid property id' });
+    try {
+        await executeSecureQuery(req.role, `CALL app.sp_restore_property($1)`, [id]);
+        res.json({ message: 'Property restored.' });
+    } catch (err) {
+        res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
+    }
+};
