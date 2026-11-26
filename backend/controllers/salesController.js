@@ -93,27 +93,28 @@ exports.getClientBalance = async (req, res) => {
         return res.status(403).json({ error: 'Agents cannot view financial data.' });
     }
 
-    const { sale_id } = req.params;
+    const sale_id = parseInt(req.params.sale_id);
+    if (!Number.isInteger(sale_id)) return res.status(400).json({ error: 'Invalid sale id' });
 
     try {
+        // The money numbers come from PostgreSQL functions.
         const query = `
-            SELECT 
+            SELECT
                 s.id AS sale_id,
                 c.full_name AS client_name,
                 p.title_no AS property_title,
                 s.sale_price,
-                COALESCE(SUM(pay.amount), 0) AS total_paid,
-                (s.sale_price - COALESCE(SUM(pay.amount), 0)) AS remaining_balance
+                s.sale_price - app.fn_get_remaining_balance(s.id) AS total_paid,
+                app.fn_get_remaining_balance(s.id) AS remaining_balance,
+                app.fn_count_pending_schedules(s.id) AS pending_installments
             FROM app.sales s
             JOIN app.clients c ON s.client_id = c.id
             JOIN app.properties p ON s.property_id = p.id
-            LEFT JOIN app.payments pay ON s.id = pay.sale_id
-            WHERE s.id = $1
-            GROUP BY s.id, c.full_name, p.title_no, s.sale_price;
+            WHERE s.id = $1;
         `;
-        
+
         const result = await executeSecureQuery(req.role, query, [sale_id]);
-        
+
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Sale not found' });
         }

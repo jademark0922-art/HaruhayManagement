@@ -456,7 +456,50 @@ const swaggerDocument = {
                 requestBody: obj({ confirm: { type: 'string', example: 'DELETE' } }, ['confirm']),
                 responses: { 200: R('Summary of what was deleted and what was kept'), 400: R('Missing confirm'), ...std }
             }
-        }
+        },
+
+        
+                // ---------------- Admin: permanent delete of ONE archived record ----------------
+        '/api/sales/{id}': {
+            delete: {
+                summary: 'PERMANENTLY delete one archived sale',
+                description: ADMIN + ' Deletes its payments, schedules and documents too. The ledger is kept.',
+                tags: ['Admin'], parameters: [idParam()],
+                responses: { 200: R('Deleted'), 400: R('Not archived'), 404: R('Not found'), ...std }
+            }
+        },
+        '/api/clients/{id}': {
+            delete: {
+                summary: 'PERMANENTLY delete one archived client',
+                description: ADMIN + ' Blocked while the client has any sale.',
+                tags: ['Admin'], parameters: [idParam()],
+                responses: { 200: R('Deleted'), 400: R('Not archived, or still used'), 404: R('Not found'), ...std }
+            }
+        },
+        '/api/agents/{id}': {
+            delete: {
+                summary: 'PERMANENTLY delete one archived agent',
+                description: ADMIN + ' Blocked while the agent has sales or assigned clients.',
+                tags: ['Admin'], parameters: [idParam()],
+                responses: { 200: R('Deleted'), 400: R('Not archived, or still used'), 404: R('Not found'), ...std }
+            }
+        },
+        '/api/staff/{id}': {
+            delete: {
+                summary: 'PERMANENTLY delete one archived staff member',
+                description: ADMIN + ' Blocked while the staff member is recorded on a sale.',
+                tags: ['Admin'], parameters: [idParam()],
+                responses: { 200: R('Deleted'), 400: R('Not archived, or still used'), 404: R('Not found'), ...std }
+            }
+        },
+        '/api/properties/{id}': {
+            delete: {
+                summary: 'PERMANENTLY delete one archived property (and its photos)',
+                description: ADMIN + ' Blocked while the property has any sale.',
+                tags: ['Admin'], parameters: [idParam()],
+                responses: { 200: R('Deleted'), 400: R('Not archived, or still used'), 404: R('Not found'), ...std }
+            }
+        },
     }
 };
 

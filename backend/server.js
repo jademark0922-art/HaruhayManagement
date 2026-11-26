@@ -22,6 +22,7 @@ const adminRoutes = require('./routes/adminRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const healthRoutes = require('./routes/healthRoutes');
 const staffRoutes = require('./routes/staffRoutes');
+const deleteRoutes = require('./routes/deleteRoutes');
 
 const app = express();
 
@@ -70,6 +71,7 @@ app.use('/api/documents', documentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/staff', staffRoutes);
+app.use('/api', deleteRoutes);
 
 // 4. AUTOMATIC TOKEN CLEANUP JOB (Runs every hour)
 setInterval(async () => {
