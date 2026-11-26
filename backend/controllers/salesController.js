@@ -2,18 +2,20 @@ const { executeSecureQuery } = require('../config/db');
 
 exports.createSale = async (req, res) => {
     if (req.role === 'agent') return res.status(403).json({ error: 'Agents cannot record sales' });
-    
-    const { property_id, client_id, agent_id, sale_price, commission_amount, payment_type, term_months } = req.body;
+
+    // agent_id is optional: when left out, the agent the client is assigned to is used.
+    // staff_id (the staff who handled the visit) is required.
+    const { property_id, client_id, agent_id, staff_id, sale_price, commission_amount, payment_type, term_months } = req.body;
 
     try {
         await executeSecureQuery(
             req.role,
-            `CALL app.sp_create_sale($1, $2, $3, $4, $5, $6, $7)`,
-            [property_id, client_id, agent_id, sale_price, commission_amount, payment_type, term_months || 0]
+            `CALL app.sp_create_sale($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [property_id, client_id, agent_id ?? null, sale_price, commission_amount, payment_type, term_months || 0, staff_id ?? null]
         );
         res.json({ message: 'Sale recorded successfully and schedules generated!' });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
     }
 };
 
@@ -21,10 +23,13 @@ exports.createSale = async (req, res) => {
 exports.getSales = async (req, res) => {
     try {
         const query = `
-            SELECT s.*, c.full_name as client_name, p.title_no 
+            SELECT s.*, c.full_name as client_name, p.title_no,
+                   a.name AS agent_name, st.full_name AS staff_name
             FROM app.sales s
             JOIN app.clients c ON s.client_id = c.id
             JOIN app.properties p ON s.property_id = p.id
+            LEFT JOIN app.agents a ON a.id = s.agent_id
+            LEFT JOIN app.staff st ON st.id = s.staff_id
             WHERE s.is_archived = FALSE
         `;
         const result = await executeSecureQuery(req.role, query);
@@ -38,10 +43,13 @@ exports.getSales = async (req, res) => {
 exports.getArchivedSales = async (req, res) => {
     try {
         const query = `
-            SELECT s.*, c.full_name as client_name, p.title_no 
+            SELECT s.*, c.full_name as client_name, p.title_no,
+                   a.name AS agent_name, st.full_name AS staff_name
             FROM app.sales s
             JOIN app.clients c ON s.client_id = c.id
             JOIN app.properties p ON s.property_id = p.id
+            LEFT JOIN app.agents a ON a.id = s.agent_id
+            LEFT JOIN app.staff st ON st.id = s.staff_id
             WHERE s.is_archived = TRUE
         `;
         const result = await executeSecureQuery(req.role, query);

@@ -18,7 +18,7 @@ const swaggerDocument = {
     openapi: '3.0.0',
     info: {
         title: 'Haruhay Realty Management System API',
-        version: '1.1.0',
+        version: '1.2.0',
         description: 'API for property sales, payments, the ledger and archiving. Log in first, copy the token, click Authorize and paste it.'
     },
     servers: [{ url: 'http://localhost:3000', description: 'Local Development Server' }],
@@ -119,26 +119,36 @@ const swaggerDocument = {
                 responses: { 200: R('Archived'), 400: R('Rule broken'), ...std }
             }
         },
+        '/api/properties/{id}/restore': {
+            put: {
+                summary: 'Restore an archived lot',
+                description: STAFF + ' Blocked if another active lot uses the same location, block and lot.',
+                tags: ['Properties'],
+                parameters: [idParam()],
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
 
         // ---------------- Sales ----------------
         '/api/sales': {
             post: {
                 summary: 'Record a sale (creates the payment schedule)',
-                description: STAFF,
+                description: STAFF + ' staff_id (the staff who handled the visit) is required. If agent_id is left out, the agent the client is assigned to is used.',
                 tags: ['Sales'],
                 requestBody: obj({
                     property_id: { type: 'integer', example: 1 },
                     client_id: { type: 'integer', example: 1 },
-                    agent_id: { type: 'integer', example: 1 },
+                    staff_id: { type: 'integer', example: 1, description: 'Staff who handled the visit (required)' },
+                    agent_id: { type: 'integer', example: 1, description: 'Optional. If left out, the agent the client is assigned to is used.' },
                     sale_price: { type: 'number', example: 1200000 },
                     commission_amount: { type: 'number', example: 50000 },
                     payment_type: { type: 'string', example: 'installment' },
                     term_months: { type: 'integer', example: 12 }
-                }, ['property_id', 'client_id', 'agent_id', 'sale_price', 'payment_type']),
-                responses: { 200: R('Sale recorded'), ...std }
+                }, ['property_id', 'client_id', 'staff_id', 'sale_price', 'payment_type']),
+                responses: { 200: R('Sale recorded'), 400: R('Rule broken'), ...std }
             },
             get: {
-                summary: 'List sales',
+                summary: 'List sales (shows agent_name and staff_name)',
                 description: STAFF,
                 tags: ['Sales'],
                 responses: { 200: R('Sales'), ...std }
@@ -161,6 +171,15 @@ const swaggerDocument = {
                 responses: { 200: R('Archived'), 400: R('Rule broken'), ...std }
             }
         },
+        '/api/sales/restore': {
+            put: {
+                summary: 'Restore an archived sale',
+                description: STAFF + ' The lot, client and agent must not be archived, and the lot must have no other active sale. The lot becomes sold again.',
+                tags: ['Sales'],
+                requestBody: obj({ sale_id: { type: 'integer', example: 1 } }, ['sale_id']),
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
         '/api/sales/{sale_id}/balance': {
             get: {
                 summary: 'Client balance for a sale',
@@ -180,12 +199,13 @@ const swaggerDocument = {
                 requestBody: obj({
                     full_name: { type: 'string', example: 'Juan Dela Cruz' },
                     contact_no: { type: 'string', example: '09171234567' },
-                    address: { type: 'string', example: 'Cebu City' }
+                    address: { type: 'string', example: 'Cebu City' },
+                    assigned_agent_id: { type: 'integer', example: 1, description: 'Optional. The agent this client is assigned to.' }
                 }, ['full_name']),
-                responses: { 200: R('Client created'), ...std }
+                responses: { 200: R('Client created'), 400: R('Rule broken (e.g. agent not found or archived)'), ...std }
             },
             get: {
-                summary: 'List clients',
+                summary: 'List clients (shows assigned_agent_name)',
                 description: STAFF,
                 tags: ['Clients'],
                 responses: { 200: R('Clients'), ...std }
@@ -206,6 +226,25 @@ const swaggerDocument = {
                 tags: ['Clients'],
                 parameters: [idParam()],
                 responses: { 200: R('Archived'), 400: R('Rule broken'), ...std }
+            }
+        },
+        '/api/clients/{id}/restore': {
+            put: {
+                summary: 'Restore an archived client',
+                description: STAFF,
+                tags: ['Clients'],
+                parameters: [idParam()],
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
+        '/api/clients/{id}/assign-agent': {
+            put: {
+                summary: 'Assign a client to an agent (send agent_id: null to clear)',
+                description: STAFF + ' The agent must exist and not be archived.',
+                tags: ['Clients'],
+                parameters: [idParam()],
+                requestBody: obj({ agent_id: { type: 'integer', nullable: true, example: 1 } }, ['agent_id']),
+                responses: { 200: R('Assigned'), 400: R('Rule broken'), 404: R('Client not found or archived'), ...std }
             }
         },
 
@@ -246,6 +285,62 @@ const swaggerDocument = {
                 responses: { 200: R('Archived'), 400: R('Rule broken'), ...std }
             }
         },
+        '/api/agents/{id}/restore': {
+            put: {
+                summary: 'Restore an archived agent',
+                description: STAFF,
+                tags: ['Agents'],
+                parameters: [idParam()],
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
+
+        // ---------------- Staff ----------------
+        '/api/staff': {
+            post: {
+                summary: 'Create a staff member (handles lot visits)',
+                description: STAFF,
+                tags: ['Staff'],
+                requestBody: obj({
+                    full_name: { type: 'string', example: 'Pedro Reyes' },
+                    contact_no: { type: 'string', example: '09191234567' },
+                    position: { type: 'string', example: 'Site guide' }
+                }, ['full_name']),
+                responses: { 200: R('Staff created'), 400: R('Missing name'), ...std }
+            },
+            get: {
+                summary: 'List active staff',
+                description: STAFF,
+                tags: ['Staff'],
+                responses: { 200: R('Staff'), ...std }
+            }
+        },
+        '/api/staff/archived': {
+            get: {
+                summary: 'List archived staff',
+                description: STAFF,
+                tags: ['Staff'],
+                responses: { 200: R('Archived staff'), ...std }
+            }
+        },
+        '/api/staff/{id}/archive': {
+            put: {
+                summary: 'Archive a staff member',
+                description: STAFF,
+                tags: ['Staff'],
+                parameters: [idParam()],
+                responses: { 200: R('Archived'), 400: R('Rule broken'), ...std }
+            }
+        },
+        '/api/staff/{id}/restore': {
+            put: {
+                summary: 'Restore an archived staff member',
+                description: STAFF,
+                tags: ['Staff'],
+                parameters: [idParam()],
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
 
         // ---------------- Financials ----------------
         '/api/payments': {
@@ -282,7 +377,7 @@ const swaggerDocument = {
         },
         '/api/expenses': {
             post: {
-                summary: 'Record an expense',
+                summary: 'Record an expense (commission payments go here, category "commission")',
                 description: STAFF,
                 tags: ['Financials'],
                 requestBody: obj({
@@ -361,44 +456,7 @@ const swaggerDocument = {
                 requestBody: obj({ confirm: { type: 'string', example: 'DELETE' } }, ['confirm']),
                 responses: { 200: R('Summary of what was deleted and what was kept'), 400: R('Missing confirm'), ...std }
             }
-        },
-
-        '/api/properties/{id}/restore': {
-            put: {
-                summary: 'Restore an archived lot',
-                description: STAFF + ' Blocked if another active lot uses the same location, block and lot.',
-                tags: ['Properties'],
-                parameters: [idParam()],
-                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
-            }
-        },
-        '/api/clients/{id}/restore': {
-            put: {
-                summary: 'Restore an archived client',
-                description: STAFF,
-                tags: ['Clients'],
-                parameters: [idParam()],
-                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
-            }
-        },
-        '/api/agents/{id}/restore': {
-            put: {
-                summary: 'Restore an archived agent',
-                description: STAFF,
-                tags: ['Agents'],
-                parameters: [idParam()],
-                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
-            }
-        },
-        '/api/sales/restore': {
-            put: {
-                summary: 'Restore an archived sale',
-                description: STAFF + ' The lot, client and agent must not be archived, and the lot must have no other active sale. The lot becomes sold again.',
-                tags: ['Sales'],
-                requestBody: obj({ sale_id: { type: 'integer', example: 1 } }, ['sale_id']),
-                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
-            }
-        },
+        }
     }
 };
 

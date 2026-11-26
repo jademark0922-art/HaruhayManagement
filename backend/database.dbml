@@ -46,6 +46,16 @@ Table "app"."agents" {
   Note: 'Stores information about the real estate agents.'
 }
 
+Table "app"."staff" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the staff member']
+  "full_name" text [not null, note: 'Full name of the staff member (cannot be empty)']
+  "contact_no" text [note: 'Staff phone number']
+  "position" text [note: 'Job position (e.g., Site guide)']
+  "is_archived" bool [not null, note: 'Soft delete flag. If true, hidden from active lists']
+  "created_at" timestamptz [not null, note: 'Timestamp when the staff member was added']
+  Note: 'Office staff who handle lot visits. Record only, they do not log in.'
+}
+
 Table "app"."clients" {
   "id" int8 [pk, not null, increment, note: 'Unique identifier for the client']
   "full_name" text [not null, note: 'Full name of the buyer']
@@ -53,6 +63,11 @@ Table "app"."clients" {
   "address" text [note: 'Client residential address']
   "created_at" timestamptz [not null, note: 'Timestamp when the client was added']
   "is_archived" bool [not null, note: 'Soft delete flag. If true, hidden from active lists']
+  "assigned_agent_id" int8 [note: 'The agent this client is assigned to (optional). Used as the sale agent when none is chosen']
+
+  Indexes {
+    assigned_agent_id [type: btree, name: "ix_clients_assigned_agent"]
+  }
   Note: 'Stores personal information of the buyers.'
 }
 
@@ -60,7 +75,8 @@ Table "app"."sales" {
   "id" int8 [pk, not null, increment, note: 'Unique identifier for the sale']
   "property_id" int8 [not null, note: 'Links to the property being sold']
   "client_id" int8 [not null, note: 'Links to the client buying the property']
-  "agent_id" int8 [note: 'Links to the agent who closed the sale']
+  "agent_id" int8 [note: 'Links to the agent who closed the sale (defaults to the client assigned agent)']
+  "staff_id" int8 [note: 'Links to the staff member who handled the lot visit (required for new sales)']
   "sale_price" numeric(14,2) [not null, note: 'Total agreed selling price']
   "commission_amount" numeric(14,2) [not null, note: 'Agent commission (manually inputted by Admin)']
   "payment_type" text [not null, note: 'cash or installment']
@@ -72,8 +88,9 @@ Table "app"."sales" {
     agent_id [type: btree, name: "idx_sales_agent"]
     client_id [type: btree, name: "idx_sales_client"]
     property_id [type: btree, name: "idx_sales_property"]
+    staff_id [type: btree, name: "ix_sales_staff"]
   }
-  Note: 'Links a property to a client and an agent.'
+  Note: 'Links a property to a client, an agent and the staff member who handled the visit.'
 }
 
 Table "app"."payment_schedules" {
@@ -191,15 +208,17 @@ Table "audit"."change_log" {
 // FOREIGN KEY RELATIONSHIPS (REFERENCES)
 // ====================================================================
 
+Ref: app.clients.assigned_agent_id > app.agents.id
 Ref: app.documents.sale_id > app.sales.id
 Ref: app.expenses.account_id > app.cash_accounts.id
 Ref: app.ledger_entries.account_id > app.cash_accounts.id
 Ref: app.payment_schedules.sale_id > app.sales.id
 Ref: app.payments.account_id > app.cash_accounts.id
-Ref: app.payments.reversal_of > app.payments.id
+Ref: app.payments.reversal_of - app.payments.id
 Ref: app.payments.sale_id > app.sales.id
 Ref: app.payments.schedule_id > app.payment_schedules.id
 Ref: app.property_photos.property_id > app.properties.id
 Ref: app.sales.agent_id > app.agents.id
 Ref: app.sales.client_id > app.clients.id
 Ref: app.sales.property_id > app.properties.id
+Ref: app.sales.staff_id > app.staff.id
