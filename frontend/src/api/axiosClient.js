@@ -2,7 +2,7 @@
 import axios from 'axios';
 
 // Changed 3000 to 5000 and updated the fallback path
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/auth'; 
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
 const TOKEN_KEY = 'haruhay_token';
 const ROLE_KEY = 'haruhay_role';
 
