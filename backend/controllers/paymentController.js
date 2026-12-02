@@ -13,7 +13,7 @@ exports.recordPayment = async (req, res) => {
         );
         res.json({ message: 'Payment recorded and posted to ledger!' });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
@@ -23,7 +23,7 @@ exports.getPayments = async (req, res) => {
         const result = await executeSecureQuery(req.role, `SELECT * FROM app.payments ORDER BY created_at DESC`);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
@@ -41,6 +41,6 @@ exports.reversePayment = async (req, res) => {
         );
         res.json({ message: 'Payment reversed successfully. You can now enter the correct amount.' });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };

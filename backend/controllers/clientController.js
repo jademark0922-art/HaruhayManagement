@@ -27,7 +27,7 @@ exports.getClients = async (req, res) => {
         const result = await executeSecureQuery(req.role, `SELECT c.*, a.name AS assigned_agent_name FROM app.clients c LEFT JOIN app.agents a ON a.id = c.assigned_agent_id WHERE c.is_archived = FALSE ORDER BY c.id`);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
@@ -37,7 +37,7 @@ exports.getArchivedClients = async (req, res) => {
         const result = await executeSecureQuery(req.role, `SELECT c.*, a.name AS assigned_agent_name FROM app.clients c LEFT JOIN app.agents a ON a.id = c.assigned_agent_id WHERE c.is_archived = TRUE ORDER BY c.id`);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
@@ -68,22 +68,35 @@ exports.restoreClient = async (req, res) => {
 
 exports.updateClient = async (req, res) => {
     const id = parseInt(req.params.id);
-    const { full_name, contact_no, address } = req.body;
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid client id' });
 
+    const { full_name, contact_no, address } = req.body;
+    if (typeof full_name !== 'string' || !full_name.trim()) {
+        return res.status(400).json({ error: 'full_name is required.' });
+    }
+
+    // Only change the agent when the caller sent the field
+    const hasAgent = Object.prototype.hasOwnProperty.call(req.body, 'assigned_agent_id');
+    let agentId = null;
+    if (hasAgent && req.body.assigned_agent_id !== null && req.body.assigned_agent_id !== '') {
+        agentId = parseInt(req.body.assigned_agent_id);
+        if (!Number.isInteger(agentId)) return res.status(400).json({ error: 'Invalid assigned_agent_id' });
+    }
+
     try {
-        const { executeSecureQuery } = require('../config/db'); // adjust path if needed
-        // ⚠️ Note: Because of RLS, you must ensure your role is set. 
-        // executeSecureQuery should handle passing req.role to the DB connection.
-        const result = await executeSecureQuery(req.role, 
-            'UPDATE app.clients SET full_name = $1, contact_no = $2, address = $3 WHERE id = $4 RETURNING *',
-            [full_name, contact_no, address, id]
+        const result = await executeSecureQuery(
+            req.role,
+            `UPDATE app.clients
+                SET full_name = $1, contact_no = $2, address = $3,
+                    assigned_agent_id = CASE WHEN $5::boolean THEN $4::bigint ELSE assigned_agent_id END
+              WHERE id = $6 AND is_archived = FALSE
+          RETURNING *`,
+            [full_name.trim(), contact_no, address, agentId, hasAgent, id]
         );
-        
-        if (result.rowCount === 0) return res.status(404).json({ error: 'Client not found' });
+        if (result.rowCount === 0) return res.status(404).json({ error: 'Client not found or archived.' });
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 

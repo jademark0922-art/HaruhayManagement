@@ -24,7 +24,7 @@ exports.createProperty = async (req, res) => {
         );
         res.json({ message: 'Property created successfully!' });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
@@ -84,7 +84,7 @@ exports.getProperties = async (req, res) => {
             results: result.rows
         });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
@@ -94,7 +94,7 @@ exports.getArchivedProperties = async (req, res) => {
         const result = await executeSecureQuery(req.role, `SELECT * FROM app.properties WHERE is_archived = TRUE ORDER BY id`);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
@@ -117,7 +117,7 @@ exports.addPhoto = async (req, res) => {
         );
         res.json({ message: 'Photo added!', photo: result.rows[0] });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 

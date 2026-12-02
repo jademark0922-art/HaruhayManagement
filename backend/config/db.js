@@ -20,7 +20,11 @@ function buildSsl() {
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: buildSsl()
+  ssl: buildSsl(),
+  max: parseInt(process.env.DB_POOL_MAX, 10) || 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+  statement_timeout: 15000
 });
 
 async function executeSecureQuery(role, queryText, queryParams = []) {
@@ -31,14 +35,15 @@ async function executeSecureQuery(role, queryText, queryParams = []) {
     const result = await client.query(queryText, queryParams);
     await client.query('COMMIT');
     return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    if (error.code === 'P0001') throw error;   // our own RAISE EXCEPTION messages are safe to show
+    } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (error.code === 'P0001') { error.status = 400; throw error; }   // our own RAISE EXCEPTION messages
     console.error('[DB ERROR]', error.code, error.message);
     const friendly = { '23505': 'Record already exists.', '23503': 'Related record not found.',
                        '23514': 'A value is not allowed.', '22P02': 'Invalid input.', '23502': 'A required field is missing.' };
     const safe = new Error(friendly[error.code] || 'Request failed. Please check your input.');
     safe.code = error.code;
+    safe.status = error.code === '23505' ? 409 : (friendly[error.code] ? 400 : 500);
     throw safe;
   } finally {
     client.release();
@@ -51,4 +56,10 @@ async function checkIfTokenBlacklisted(token) {
     return result.rowCount > 0;
 }
 
-module.exports = { executeSecureQuery, pool, checkIfTokenBlacklisted };
+async function isAgentActive(agentId) {
+    if (!Number.isInteger(agentId)) return false;
+    const r = await pool.query('SELECT app.fn_agent_is_active($1) AS ok', [agentId]);
+    return r.rows[0].ok === true;
+}
+
+module.exports = { executeSecureQuery, pool, checkIfTokenBlacklisted, isAgentActive };

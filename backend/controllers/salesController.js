@@ -35,7 +35,7 @@ exports.getSales = async (req, res) => {
         const result = await executeSecureQuery(req.role, query);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
@@ -55,12 +55,12 @@ exports.getArchivedSales = async (req, res) => {
         const result = await executeSecureQuery(req.role, query);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
 exports.archiveSale = async (req, res) => {
-    const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id ?? req.body?.sale_id);
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid sale id' });
 
     try {
@@ -126,6 +126,22 @@ exports.getClientBalance = async (req, res) => {
 
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
+    }
+};
+
+exports.getSchedules = async (req, res) => {
+    const sale_id = parseInt(req.params.sale_id);
+    if (!Number.isInteger(sale_id)) return res.status(400).json({ error: 'Invalid sale id' });
+    try {
+        const result = await executeSecureQuery(
+            req.role,
+            `SELECT id, sale_id, due_date, amount_due, status
+               FROM app.payment_schedules WHERE sale_id = $1 ORDER BY due_date, id`,
+            [sale_id]
+        );
+        res.json(result.rows);
+    } catch (err) {
+        res.status(err.status || 500).json({ error: err.message });
     }
 };

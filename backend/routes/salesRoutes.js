@@ -13,5 +13,6 @@ router.put('/restore', requireAuth.only('admin', 'treasurer'), salesController.r
 
 // Fetch specific client balance by Sale ID
 router.get('/:sale_id/balance', requireAuth.only('admin', 'treasurer'), salesController.getClientBalance);
+router.get('/:sale_id/schedules', requireAuth.only('admin', 'treasurer'), salesController.getSchedules);
 
 module.exports = router;

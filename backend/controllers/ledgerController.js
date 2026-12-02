@@ -15,6 +15,15 @@ exports.getCashBalances = async (req, res) => {
         const result = await executeSecureQuery(req.role, query);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
+    }
+};
+
+exports.getAccounts = async (req, res) => {
+    try {
+        const result = await executeSecureQuery(req.role, `SELECT id, account_name FROM app.cash_accounts ORDER BY id`);
+        res.json(result.rows);
+    } catch (err) {
+        res.status(err.status || 500).json({ error: err.message });
     }
 };

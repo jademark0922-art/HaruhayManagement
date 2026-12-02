@@ -9,6 +9,7 @@ const swaggerDocument = require('./config/swagger');
 const { pool } = require('./config/db'); 
 
 // Import Routes
+const agentAuthRoutes = require('./routes/agentAuthRoutes');
 const authRoutes = require('./routes/authRoutes');
 const propertyRoutes = require('./routes/propertyRoutes');
 const salesRoutes = require('./routes/salesRoutes');
@@ -40,6 +41,9 @@ app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
 
 app.use(express.json({ limit: '100kb' }));
 
+// Express 5 leaves req.body empty when no body is sent; make it an empty object
+app.use((req, res, next) => { if (req.body === undefined) req.body = {}; next(); });
+
 // NEW: Morgan Logger (Logs every HTTP request to the terminal)
 app.use(morgan('dev'));
 
@@ -58,7 +62,8 @@ if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_DOCS === 'true')
 }
 
 // 3. Mount Application Routes
-app.use('/api/health', healthRoutes); // NEW: Health Check Mounted!
+app.use('/api/health', healthRoutes); //Health Check Mounted!
+app.use('/api/agent-auth', agentAuthRoutes);
 app.use('/api', authRoutes);
 app.use('/api/properties', propertyRoutes);
 app.use('/api/sales', salesRoutes);

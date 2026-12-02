@@ -14,6 +14,6 @@ exports.purgeArchive = async (req, res) => {
         const result = await executeSecureQuery(req.role, `SELECT app.fn_purge_archived() AS summary`);
         res.json({ message: 'Archived data permanently deleted.', summary: result.rows[0].summary });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };

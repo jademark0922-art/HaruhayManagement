@@ -13,7 +13,7 @@ exports.recordExpense = async (req, res) => {
         );
         res.json({ message: 'Expense recorded and posted to ledger!' });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
 
@@ -23,6 +23,6 @@ exports.getExpenses = async (req, res) => {
         const result = await executeSecureQuery(req.role, `SELECT * FROM app.expenses ORDER BY created_at DESC`);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 };
