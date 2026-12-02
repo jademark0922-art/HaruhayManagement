@@ -4,9 +4,9 @@ const documentController = require('../controllers/documentController');
 const requireAuth = require('../middleware/auth');
 
 // GET /api/documents/sale/:sale_id
-router.get('/sale/:sale_id', requireAuth, documentController.getDocumentsBySale);
+router.get('/sale/:sale_id', requireAuth.only('admin', 'treasurer'), documentController.getDocumentsBySale);
 
 // PUT /api/documents/update
-router.put('/update', requireAuth, documentController.updateDocument);
+router.put('/update', requireAuth.only('admin', 'treasurer'), documentController.updateDocument);
 
 module.exports = router;

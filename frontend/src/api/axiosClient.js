@@ -1,7 +1,8 @@
 // src/api/axiosClient.js
 import axios from 'axios';
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+// Changed 3000 to 5000 and updated the fallback path
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/auth'; 
 const TOKEN_KEY = 'haruhay_token';
 const ROLE_KEY = 'haruhay_role';
 
@@ -9,6 +10,8 @@ const axiosClient = axios.create({
   baseURL: BASE_URL,
   headers: { 'Content-Type': 'application/json' },
 });
+
+// ... rest of the file stays exactly the same
 
 axiosClient.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY);
