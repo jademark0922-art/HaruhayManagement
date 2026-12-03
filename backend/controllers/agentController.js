@@ -79,3 +79,33 @@ exports.setAgentPassword = async (req, res) => {
         res.json({ message: 'Agent password set.' });
     } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 };
+
+// Update an agent's name, address and contact number (admin or treasurer)
+exports.updateAgent = async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid agent id' });
+
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const address = typeof req.body?.address === 'string' ? req.body.address.trim() : '';
+    const contact_no = typeof req.body?.contact_no === 'string' ? req.body.contact_no.trim() : '';
+
+    if (name.length < 2 || name.length > 100) return res.status(400).json({ error: 'Name must be 2 to 100 characters.' });
+    if (address.length > 200) return res.status(400).json({ error: 'Address must be 200 characters or less.' });
+    const digits = contact_no.replace(/\D/g, '');
+    if (contact_no.length > 30 || digits.length < 7 || digits.length > 15) {
+        return res.status(400).json({ error: 'Contact number must have 7 to 15 digits.' });
+    }
+
+    try {
+        const result = await executeSecureQuery(req.role,
+            `UPDATE app.agents SET name = $1, address = $2, contact_no = $3
+             WHERE id = $4 AND is_archived = FALSE
+             RETURNING ${AGENT_COLS}`,
+            [name, address || null, contact_no, id]);
+        if (result.rowCount === 0) return res.status(404).json({ error: 'Agent not found or archived.' });
+        res.json({ message: 'Agent updated.', agent: result.rows[0] });
+    } catch (err) {
+        if (err.status === 409) return res.status(409).json({ error: 'That contact number is already used by another agent.' });
+        res.status(err.status || 500).json({ error: err.message });
+    }
+};
