@@ -30,7 +30,7 @@ function build(allowedRoles) {
         // 4. Agents must still be approved
         if (decoded.role === 'agent') {
             try {
-                if (!(await isAgentActive(decoded.agent_id))) {
+                if (!(await isAgentActive(Number(decoded.agent_id)))) {
                     return res.status(401).json({ error: 'Your account is not active. Please log in again.' });
                 }
             } catch (err) {

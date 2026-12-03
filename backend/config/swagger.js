@@ -21,7 +21,7 @@ const swaggerDocument = {
         version: '1.4.0',
         description: 'API for property sales, payments, the ledger and archiving. Log in first, copy the token, click Authorize and paste it.'
     },
-    servers: [{ url: 'http://localhost:3000', description: 'Local Development Server' }],
+    servers: [{ url: 'http://localhost:5000', description: 'Local Development Server' }],
     components: {
         securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } }
     },
