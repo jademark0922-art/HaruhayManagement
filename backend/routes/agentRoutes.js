@@ -3,6 +3,7 @@ const router = express.Router();
 const agentController = require('../controllers/agentController');
 const requireAuth = require('../middleware/auth');
 
+router.get('/me', requireAuth, agentController.getMyAgentDashboard);
 router.get('/', requireAuth.only('admin', 'treasurer'), agentController.getAgents);
 router.put('/:id', requireAuth.only('admin', 'treasurer'), agentController.updateAgent);
 router.get('/archived', requireAuth.only('admin', 'treasurer'), agentController.getArchivedAgents);

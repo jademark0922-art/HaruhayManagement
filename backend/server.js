@@ -90,6 +90,12 @@ setInterval(async () => {
     }
 }, 60 * 60 * 1000);
 
+// RESERVATION EXPIRY JOB (Runs every 5 minutes)
+setInterval(async () => {
+    try { await pool.query('CALL app.sp_expire_reservations()'); }
+    catch (err) { console.error('Reservation expiry job failed:', err.message); }
+}, 5 * 60 * 1000);
+
 // ====================================================================
 // NEW: 5. 404 CATCH-ALL & GLOBAL ERROR HANDLER
 // ====================================================================

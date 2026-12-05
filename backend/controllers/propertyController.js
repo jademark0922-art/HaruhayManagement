@@ -1,15 +1,47 @@
 const { executeSecureQuery } = require('../config/db');
+const crypto = require('crypto');
+const path = require('path');
 
 const STATUSES = ['available', 'reserved', 'sold'];
 
-// Photos of each property, returned as a JSON array inside the same row
 const PHOTOS = `COALESCE(
     (SELECT json_agg(json_build_object('id', ph.id, 'file_url', ph.file_url, 'caption', ph.caption) ORDER BY ph.id)
        FROM app.property_photos ph WHERE ph.property_id = p.id),
     '[]'::json) AS photos`;
 
+async function uploadBufferToSupabaseStorage(file) {
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const bucket = process.env.SUPABASE_PROPERTY_BUCKET || 'property-photos';
+
+    if (!supabaseUrl || !serviceKey) {
+        throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in backend .env');
+    }
+
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+    const objectKey = `properties/${Date.now()}-${crypto.randomUUID()}${ext}`;
+    const uploadUrl = `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/${encodeURIComponent(bucket)}/${objectKey}`;
+
+    const uploadRes = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${serviceKey}`,
+            apikey: serviceKey,
+            'Content-Type': file.mimetype || 'application/octet-stream',
+            'x-upsert': 'false'
+        },
+        body: file.buffer
+    });
+
+    if (!uploadRes.ok) {
+        const errText = await uploadRes.text();
+        throw new Error(`Supabase Storage upload failed (${uploadRes.status}): ${errText}`);
+    }
+
+    return `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/public/${bucket}/${objectKey}`;
+}
+
 exports.createProperty = async (req, res) => {
-    // The route already limits this to admin/treasurer; this is the second check
     if (!['admin', 'treasurer'].includes(req.role)) {
         return res.status(403).json({ error: 'You do not have permission to create properties' });
     }
@@ -28,11 +60,6 @@ exports.createProperty = async (req, res) => {
     }
 };
 
-// Active properties.
-//  Agents get: id, location, block_no, lot_no, description, asking_price, status, photos (no title number).
-//  Admin and treasurer get every column.
-//  Filters: ?search=<area text>  ?block=<block no>  ?status=available|reserved|sold  ?page= ?limit=
-//  Available lots are listed first.
 exports.getProperties = async (req, res) => {
     try {
         const search = req.query.search || '';
@@ -56,7 +83,6 @@ exports.getProperties = async (req, res) => {
             }
         }
 
-        // "columns" is chosen by the server from the logged-in role, never from user input
         const columns = req.role === 'agent'
             ? 'p.id, p.location, p.block_no, p.lot_no, p.description, p.asking_price, p.status'
             : 'p.*';
@@ -88,7 +114,6 @@ exports.getProperties = async (req, res) => {
     }
 };
 
-// Archived properties (admin/treasurer only, enforced in the route)
 exports.getArchivedProperties = async (req, res) => {
     try {
         const result = await executeSecureQuery(req.role, `SELECT * FROM app.properties WHERE is_archived = TRUE ORDER BY id`);
@@ -98,22 +123,49 @@ exports.getArchivedProperties = async (req, res) => {
     }
 };
 
-// Add a photo link (file_url from Supabase Storage) to a property
+// Supports multipart file upload (req.files / req.file) OR JSON { file_url, caption }
 exports.addPhoto = async (req, res) => {
-    const propertyId = parseInt(req.params.id);
-    const { file_url, caption } = req.body;
+    const propertyId = parseInt(req.params.id, 10);
+    const caption = req.body?.caption ? String(req.body.caption).trim() : null;
 
-    if (!Number.isInteger(propertyId)) return res.status(400).json({ error: 'Invalid property id' });
-    if (typeof file_url !== 'string' || !/^https:\/\/\S+$/i.test(file_url)) {
-        return res.status(400).json({ error: 'file_url must be a valid https link' });
+    if (!Number.isInteger(propertyId) || propertyId <= 0) {
+        return res.status(400).json({ error: 'Invalid property id' });
     }
 
+    const uploadedFiles = Array.isArray(req.files) && req.files.length > 0
+        ? req.files
+        : (req.file ? [req.file] : []);
+
     try {
+        if (uploadedFiles.length > 0) {
+            const insertedPhotos = [];
+            for (const file of uploadedFiles) {
+                const publicUrl = await uploadBufferToSupabaseStorage(file);
+                const result = await executeSecureQuery(
+                    req.role,
+                    `INSERT INTO app.property_photos (property_id, file_url, caption)
+                     VALUES ($1, $2, $3) RETURNING id, property_id, file_url, caption`,
+                    [propertyId, publicUrl, caption]
+                );
+                insertedPhotos.push(result.rows[0]);
+            }
+            return res.json({
+                message: 'Photo(s) uploaded!',
+                photo: insertedPhotos[0],
+                photos: insertedPhotos
+            });
+        }
+
+        const { file_url } = req.body || {};
+        if (typeof file_url !== 'string' || !/^https:\/\/\S+$/i.test(file_url)) {
+            return res.status(400).json({ error: 'Please upload an image file or provide a valid https file_url' });
+        }
+
         const result = await executeSecureQuery(
             req.role,
             `INSERT INTO app.property_photos (property_id, file_url, caption)
              VALUES ($1, $2, $3) RETURNING id, property_id, file_url, caption`,
-            [propertyId, file_url, caption || null]
+            [propertyId, file_url, caption]
         );
         res.json({ message: 'Photo added!', photo: result.rows[0] });
     } catch (err) {
@@ -121,9 +173,8 @@ exports.addPhoto = async (req, res) => {
     }
 };
 
-// Mark a lot available or reserved. (A lot becomes sold only when a sale is recorded.)
 exports.setStatus = async (req, res) => {
-    const propertyId = parseInt(req.params.id);
+    const propertyId = parseInt(req.params.id, 10);
     const { status } = req.body;
     if (!Number.isInteger(propertyId)) return res.status(400).json({ error: 'Invalid property id' });
     if (!['available', 'reserved'].includes(status)) {
@@ -134,14 +185,12 @@ exports.setStatus = async (req, res) => {
         await executeSecureQuery(req.role, `CALL app.sp_set_property_status($1, $2)`, [propertyId, status]);
         res.json({ message: `Lot marked as ${status}.` });
     } catch (err) {
-        // 400 for business-rule messages (e.g. "active sale"), 500 for real failures
         res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
     }
 };
 
-// Archive a property (admin or treasurer). Blocked while the lot has an active sale.
 exports.archiveProperty = async (req, res) => {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid property id' });
     try {
         await executeSecureQuery(req.role, `CALL app.sp_archive_property($1)`, [id]);
@@ -151,10 +200,8 @@ exports.archiveProperty = async (req, res) => {
     }
 };
 
-
-// Restore an archived property (admin or treasurer).
 exports.restoreProperty = async (req, res) => {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid property id' });
     try {
         await executeSecureQuery(req.role, `CALL app.sp_restore_property($1)`, [id]);

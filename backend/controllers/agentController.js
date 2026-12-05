@@ -1,6 +1,56 @@
 const AGENT_COLS = 'id, name, contact_no, address, is_active, is_archived, status, approved_at';
 const { executeSecureQuery } = require('../config/db');
 
+// Fetch logged-in agent's own profile, assigned clients, and assigned properties
+exports.getMyAgentDashboard = async (req, res) => {
+    if (req.role !== 'agent' || !req.agentId) {
+        return res.status(403).json({ error: 'Agent access only.' });
+    }
+
+    const agentId = Number(req.agentId);
+    if (!Number.isInteger(agentId) || agentId <= 0) {
+        return res.status(400).json({ error: 'Invalid agent id.' });
+    }
+
+    try {
+        // Use read role context while strictly filtering all queries by the verified agentId
+        const [agentRes, clientsRes, propertiesRes] = await Promise.all([
+            executeSecureQuery(
+                'treasurer',
+                `SELECT id, name, contact_no, address, is_active, status, approved_at
+                 FROM app.agents
+                 WHERE id = $1 AND is_archived = FALSE`,
+                [agentId]
+            ),
+            executeSecureQuery(
+                'treasurer',
+                `SELECT id, full_name, contact_no, address, created_at, assigned_agent_id
+                 FROM app.clients
+                 WHERE assigned_agent_id = $1 AND is_archived = FALSE
+                 ORDER BY created_at DESC`,
+                [agentId]
+            ),
+            executeSecureQuery(
+                'treasurer',
+                `SELECT DISTINCT p.*
+                 FROM app.properties p
+                 INNER JOIN app.sales s ON s.property_id = p.id
+                 WHERE s.agent_id = $1 AND s.is_archived = FALSE AND p.is_archived = FALSE
+                 ORDER BY p.created_at DESC`,
+                [agentId]
+            )
+        ]);
+
+        return res.json({
+            agent: agentRes.rows[0] || null,
+            clients: clientsRes.rows,
+            properties: propertiesRes.rows
+        });
+    } catch (err) {
+        return res.status(err.status || 500).json({ error: err.message });
+    }
+};
+
 // Fetch ONLY Active Agents
 exports.getAgents = async (req, res) => {
     try {
@@ -32,7 +82,6 @@ exports.archiveAgent = async (req, res) => {
         res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
     }
 };
-
 
 // Restore an archived agent (admin or treasurer).
 exports.restoreAgent = async (req, res) => {

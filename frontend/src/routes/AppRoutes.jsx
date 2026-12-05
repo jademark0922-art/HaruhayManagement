@@ -4,7 +4,16 @@ import ProtectedRoute from '../components/auth/ProtectedRoute';
 import LoginPage from '../pages/auth/LoginPage';
 import UnauthorizedPage from '../pages/auth/UnauthorizedPage';
 import AgentDashboard from '../pages/agent/AgentDashboard';
+import TreasurerLayout from '../components/treasurer/TreasurerLayout';
 import TreasurerDashboard from '../pages/treasurer/TreasurerDashboard';
+import TreasurerClients from '../pages/treasurer/TreasurerClients';
+import TreasurerProperties from '../pages/treasurer/TreasurerProperties';
+// Uncomment each page below as we build it:
+// import TreasurerSales from '../pages/treasurer/TreasurerSales';
+// import TreasurerPayments from '../pages/treasurer/TreasurerPayments';
+// import TreasurerDocuments from '../pages/treasurer/TreasurerDocuments';
+// import TreasurerStaff from '../pages/treasurer/TreasurerStaff';
+// import TreasurerReports from '../pages/treasurer/TreasurerReports';
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import { ROLES } from '../utils/constants';
 
@@ -21,7 +30,17 @@ export default function AppRoutes() {
 
       {/* Treasurer + Admin */}
       <Route element={<ProtectedRoute allowedRoles={[ROLES.TREASURER, ROLES.ADMIN]} />}>
-        <Route path="/treasurer/dashboard" element={<TreasurerDashboard />} />
+        <Route path="/treasurer" element={<TreasurerLayout />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<TreasurerDashboard />} />
+          <Route path="clients" element={<TreasurerClients />} />
+          <Route path="properties" element={<TreasurerProperties />} />
+          {/* <Route path="sales" element={<TreasurerSales />} /> */}
+          {/* <Route path="payments" element={<TreasurerPayments />} /> */}
+          {/* <Route path="documents" element={<TreasurerDocuments />} /> */}
+          {/* <Route path="staff" element={<TreasurerStaff />} /> */}
+          {/* <Route path="reports" element={<TreasurerReports />} /> */}
+        </Route>
       </Route>
 
       {/* Admin only */}

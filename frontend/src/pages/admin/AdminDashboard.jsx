@@ -59,6 +59,8 @@ const EditIcon = () => (
   </svg>
 );
 
+const AUDIT_PAGE_SIZE = 50;
+
 const ARCHIVE_TABS = [
   { key: 'properties', label: 'Properties', listUrl: '/properties/archived', restoreUrl: (id) => `/properties/${id}/restore`, deleteUrl: (id) => `/properties/${id}` },
   { key: 'sales', label: 'Sales', listUrl: '/sales/archived', restoreUrl: null, deleteUrl: (id) => `/sales/${id}` },
@@ -90,6 +92,19 @@ const formatTimestamp = (value) => {
   });
 };
 
+const toDateInputValue = (value) => {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+};
+
 const digitsOnly = (e) => {
   e.target.value = e.target.value.replace(/\D/g, '');
 };
@@ -101,6 +116,106 @@ function extractRows(payload) {
   if (Array.isArray(payload?.agents)) return payload.agents;
   if (Array.isArray(payload?.logs)) return payload.logs;
   return [];
+}
+
+function formatPlainValue(val) {
+  if (val === null || val === undefined || val === '') return 'None';
+  if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+  if (typeof val === 'object') {
+    if (Array.isArray(val)) {
+      return val.length === 0 ? 'None' : val.map((item) => formatPlainValue(item)).join(', ');
+    }
+    const pairs = Object.entries(val).map(
+      ([k, v]) => `${String(k).replace(/_/g, ' ')}: ${formatPlainValue(v)}`
+    );
+    return pairs.length === 0 ? 'None' : pairs.join(', ');
+  }
+  return String(val);
+}
+
+function formatPlainTextBlock(val) {
+  if (val === null || val === undefined || val === '') return 'None';
+  let parsed = val;
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        return val;
+      }
+    } else {
+      return val;
+    }
+  }
+  if (Array.isArray(parsed)) {
+    if (parsed.length === 0) return 'None';
+    return parsed
+      .map((item, i) =>
+        typeof item === 'object' && item !== null
+          ? `Item ${i + 1}:\n${formatPlainTextBlock(item)}`
+          : `• ${formatPlainValue(item)}`
+      )
+      .join('\n\n');
+  }
+  if (typeof parsed === 'object' && parsed !== null) {
+    const entries = Object.entries(parsed);
+    if (entries.length === 0) return 'None';
+    return entries
+      .map(([k, v]) => `${String(k).replace(/_/g, ' ')}: ${formatPlainValue(v)}`)
+      .join('\n');
+  }
+  return String(parsed);
+}
+
+function formatActor(row) {
+  const name =
+    row.changed_by ??
+    row.actor ??
+    row.user_name ??
+    row.performed_by ??
+    row.updated_by ??
+    row.created_by ??
+    null;
+  const role =
+    row.actor_role ??
+    row.user_role ??
+    row.role ??
+    row.app_role ??
+    null;
+
+  if (name && role) return `${name} (${role})`;
+  if (name) return String(name);
+  if (role) return String(role);
+  return 'Admin / Treasurer';
+}
+
+function normalizeAuditRow(row, idx) {
+  const schemaAndTable = row.schema_name
+    ? `${row.schema_name}.${row.table_name}`
+    : row.table_name || row.target || row.entity || '—';
+
+  const timestamp =
+    row.changed_at ?? row.created_at ?? row.logged_at ?? row.timestamp ?? null;
+
+  const plainDetails =
+    row.details ??
+    row.description ??
+    row.notes ??
+    formatPlainTextBlock(row.changed_fields ?? row.new_data ?? row.old_data ?? row);
+
+  return {
+    id: row.id ?? row.log_id ?? row.change_id ?? idx,
+    timestamp,
+    dateKey: toDateInputValue(timestamp),
+    actor: formatActor(row),
+    action: row.operation ?? row.action ?? row.event ?? 'Change',
+    target: schemaAndTable,
+    plainDetails,
+    oldData: row.old_data ?? null,
+    newData: row.new_data ?? null,
+    changedFields: row.changed_fields ?? null,
+  };
 }
 
 function getApiError(err, fallback = 'Something went wrong.') {
@@ -312,6 +427,9 @@ export default function AdminDashboard() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [loadingAudit, setLoadingAudit] = useState(false);
   const [auditError, setAuditError] = useState('');
+  const [auditDateFilter, setAuditDateFilter] = useState('');
+  const [auditPage, setAuditPage] = useState(1);
+  const [selectedAuditLog, setSelectedAuditLog] = useState(null);
 
   // Feedback banners
   const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', text: string }
@@ -339,21 +457,6 @@ export default function AdminDashboard() {
     setConfirmModal({ title, message, onConfirm, confirmLabel });
   };
 
-  const appendAuditEntry = useCallback(
-    (action, target, details) => {
-      const entry = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        timestamp: new Date().toISOString(),
-        actor: displayName,
-        action,
-        target,
-        details,
-      };
-      setAuditLogs((prev) => [entry, ...prev]);
-    },
-    [displayName]
-  );
-
   const loadAuditLogs = useCallback(async () => {
     setLoadingAudit(true);
     setAuditError('');
@@ -361,18 +464,30 @@ export default function AdminDashboard() {
       const res = await axiosClient.get('/admin/audit-logs').catch(() =>
         axiosClient.get('/audit-logs')
       );
-      const rows = extractRows(res?.data);
-      if (rows.length > 0) {
-        setAuditLogs(rows);
-      }
+      const rows = extractRows(res?.data).map(normalizeAuditRow);
+      setAuditLogs(rows);
+      setAuditPage(1);
     } catch (err) {
-      setAuditError(
-        getApiError(err, 'Could not fetch server audit logs. Showing recorded session changes.')
-      );
+      setAuditError(getApiError(err, 'Failed to load audit logs from audit.change_log.'));
+      setAuditLogs([]);
+      setAuditPage(1);
     } finally {
       setLoadingAudit(false);
     }
   }, []);
+
+  const filteredAuditLogs = useMemo(() => {
+    if (!auditDateFilter) return auditLogs;
+    return auditLogs.filter((log) => log.dateKey === auditDateFilter);
+  }, [auditLogs, auditDateFilter]);
+
+  const totalAuditPages = Math.max(1, Math.ceil(filteredAuditLogs.length / AUDIT_PAGE_SIZE));
+  const safeAuditPage = Math.min(auditPage, totalAuditPages);
+
+  const paginatedAuditLogs = useMemo(() => {
+    const start = (safeAuditPage - 1) * AUDIT_PAGE_SIZE;
+    return filteredAuditLogs.slice(start, start + AUDIT_PAGE_SIZE);
+  }, [filteredAuditLogs, safeAuditPage]);
 
   const loadPendingAndAgents = useCallback(async () => {
     setLoadingAgents(true);
@@ -452,8 +567,6 @@ export default function AdminDashboard() {
     setBusyPendingId(id);
     try {
       await axiosClient.put(`/agents/${id}/${action}`);
-      const verb = action === 'approve' ? 'Approved Agent' : 'Rejected Agent';
-      appendAuditEntry(verb, `Agent #${id} (${agent.name})`, `Status updated via ${action}`);
       setFeedback({
         type: 'success',
         text: action === 'approve' ? 'Agent approved.' : 'Agent rejected.',
@@ -490,11 +603,6 @@ export default function AdminDashboard() {
     setFeedback(null);
     try {
       await axiosClient.put(`/agents/${editingAgent.id}`, payload);
-      appendAuditEntry(
-        'Updated Agent',
-        `Agent #${editingAgent.id} (${payload.name})`,
-        `Contact: ${payload.contact_no || 'N/A'}, Address: ${payload.address || 'N/A'}`
-      );
       setFeedback({ type: 'success', text: `Agent ${payload.name} updated successfully.` });
       closeModal();
       await loadPendingAndAgents();
@@ -519,7 +627,6 @@ export default function AdminDashboard() {
           if (passwordAgent && String(passwordAgent.id) === String(agent.id)) {
             setPasswordAgent(null);
           }
-          appendAuditEntry('Archived Agent', `Agent #${agent.id} (${agent.name})`, 'Moved to archive');
           setFeedback({ type: 'success', text: `${agent.name} has been archived.` });
           await loadPendingAndAgents();
         } catch (err) {
@@ -565,11 +672,6 @@ export default function AdminDashboard() {
     setSavingPassword(true);
     try {
       await axiosClient.put(`/agents/${agentId}/password`, { password: newPassword });
-      appendAuditEntry(
-        'Changed Agent Password',
-        `Agent #${agentId} (${passwordAgent?.name || 'Agent'})`,
-        'Password updated'
-      );
       setFeedback({
         type: 'success',
         text: `Password updated for ${passwordAgent?.name || `Agent #${agentId}`}.`,
@@ -603,7 +705,6 @@ export default function AdminDashboard() {
       } else if (cfg.restoreUrl) {
         await axiosClient.put(cfg.restoreUrl(id));
       }
-      appendAuditEntry(`Restored ${cfg.label.slice(0, -1)}`, `${cfg.label} #${id}`, 'Restored from archive');
       await loadArchivedTab(archiveTab);
       if (archiveTab === 'agents') {
         await loadPendingAndAgents();
@@ -628,11 +729,6 @@ export default function AdminDashboard() {
         setBusyArchiveKey(`delete-${id}`);
         try {
           await axiosClient.delete(cfg.deleteUrl(id));
-          appendAuditEntry(
-            `Permanently Deleted ${cfg.label.slice(0, -1)}`,
-            `${cfg.label} #${id}`,
-            'Deleted permanently from archive'
-          );
           await loadArchivedTab(archiveTab);
         } catch (err) {
           setArchiveError(
@@ -657,7 +753,6 @@ export default function AdminDashboard() {
       const { data } = await axiosClient.post('/admin/purge-archive', {
         confirm: 'DELETE',
       });
-      appendAuditEntry('Purged Archive', 'Archived Records', 'Executed archive purge');
       setPurgeResult(data);
       setDangerConfirmText('');
       if (activeModal === 'archive') {
@@ -674,6 +769,7 @@ export default function AdminDashboard() {
     setActiveModal(null);
     setEditingAgent(null);
     setPasswordAgent(null);
+    setSelectedAuditLog(null);
     setNewPassword('');
     setConfirmPassword('');
     setArchiveError('');
@@ -1240,6 +1336,53 @@ export default function AdminDashboard() {
           font-size: 14px;
         }
 
+        /* --- AUDIT FILTER, PAGINATION & PLAIN TEXT DETAIL --- */
+        .ad-audit-toolbar {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+          margin-bottom: 16px;
+          background: #f9fbf8;
+          border: 1px solid #e0e7db;
+          border-radius: 10px;
+          padding: 12px 14px;
+        }
+        .ad-audit-date-group {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .ad-audit-date-input {
+          width: auto;
+          padding: 7px 10px;
+          font-size: 13px;
+        }
+        .ad-pagination-bar {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+          margin-top: 14px;
+        }
+        .ad-plain-box {
+          background: #f9fbf8;
+          border: 1px solid #e0e7db;
+          border-radius: 8px;
+          padding: 12px 14px;
+          font-family: inherit;
+          font-size: 13px;
+          line-height: 1.6;
+          color: var(--text-dark);
+          white-space: pre-line;
+          word-break: break-word;
+          max-height: 220px;
+          overflow-y: auto;
+        }
+
         /* --- MODALS --- */
         .ad-modal-overlay {
           position: fixed;
@@ -1259,7 +1402,7 @@ export default function AdminDashboard() {
           background: #ffffff;
           border-radius: 16px;
           width: 100%;
-          max-width: 880px;
+          max-width: 920px;
           max-height: 90vh;
           display: flex;
           flex-direction: column;
@@ -1270,7 +1413,7 @@ export default function AdminDashboard() {
           max-width: 480px;
         }
         .ad-modal.narrow {
-          max-width: 540px;
+          max-width: 560px;
         }
         .ad-modal.small {
           max-width: 400px;
@@ -1773,15 +1916,48 @@ export default function AdminDashboard() {
                 </div>
               )}
 
+              <div className="ad-audit-toolbar">
+                <div className="ad-audit-date-group">
+                  <label htmlFor="auditDateSearch" className="ad-form-label" style={{ margin: 0 }}>
+                    Search by Date:
+                  </label>
+                  <input
+                    id="auditDateSearch"
+                    type="date"
+                    className="ad-input ad-audit-date-input"
+                    value={auditDateFilter}
+                    onChange={(e) => {
+                      setAuditDateFilter(e.target.value);
+                      setAuditPage(1);
+                    }}
+                  />
+                  {auditDateFilter && (
+                    <button
+                      type="button"
+                      className="ad-btn-neutral"
+                      onClick={() => {
+                        setAuditDateFilter('');
+                        setAuditPage(1);
+                      }}
+                    >
+                      Clear Date
+                    </button>
+                  )}
+                </div>
+                <span className="ad-panel-meta">
+                  {filteredAuditLogs.length} total entries · Page {safeAuditPage} of {totalAuditPages}
+                </span>
+              </div>
+
               <div className="ad-table-wrap">
                 <table className="ad-table">
                   <thead>
                     <tr>
                       <th>Timestamp</th>
-                      <th>User</th>
+                      <th>User / Role</th>
                       <th>Action</th>
                       <th>Target</th>
-                      <th>Details</th>
+                      <th>Action / Details</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1789,30 +1965,70 @@ export default function AdminDashboard() {
                       <tr>
                         <td colSpan="5" className="ad-empty">Loading audit logs…</td>
                       </tr>
-                    ) : auditLogs.length === 0 ? (
+                    ) : paginatedAuditLogs.length === 0 ? (
                       <tr>
-                        <td colSpan="5" className="ad-empty">No committed changes recorded yet.</td>
+                        <td colSpan="5" className="ad-empty">
+                          {auditDateFilter
+                            ? `No audit log entries found for ${auditDateFilter}.`
+                            : 'No committed changes recorded yet.'}
+                        </td>
                       </tr>
                     ) : (
-                      auditLogs.map((log, idx) => (
+                      paginatedAuditLogs.map((log, idx) => (
                         <tr key={log.id ?? idx}>
                           <td style={{ whiteSpace: 'nowrap' }}>
-                            {formatTimestamp(log.timestamp || log.created_at)}
+                            {formatTimestamp(log.timestamp)}
                           </td>
                           <td style={{ fontWeight: 600 }}>
-                            {log.actor || log.user_name || log.performed_by || displayName}
+                            {log.actor}
                           </td>
                           <td style={{ fontWeight: 600, color: 'var(--primary)' }}>
-                            {log.action || log.event || 'Change'}
+                            {log.action}
                           </td>
-                          <td>{log.target || log.entity || '—'}</td>
-                          <td>{log.details || log.description || log.notes || '—'}</td>
+                          <td>{log.target}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="ad-btn-outline"
+                              onClick={() => setSelectedAuditLog(log)}
+                            >
+                              View Details
+                            </button>
+                          </td>
                         </tr>
                       ))
                     )}
                   </tbody>
                 </table>
               </div>
+
+              {filteredAuditLogs.length > 0 && (
+                <div className="ad-pagination-bar">
+                  <span className="ad-panel-meta">
+                    Showing {(safeAuditPage - 1) * AUDIT_PAGE_SIZE + 1}–
+                    {Math.min(safeAuditPage * AUDIT_PAGE_SIZE, filteredAuditLogs.length)} of{' '}
+                    {filteredAuditLogs.length}
+                  </span>
+                  <div className="ad-btn-group">
+                    <button
+                      type="button"
+                      className="ad-btn-outline"
+                      disabled={safeAuditPage <= 1}
+                      onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="ad-btn-outline"
+                      disabled={safeAuditPage >= totalAuditPages}
+                      onClick={() => setAuditPage((p) => Math.min(totalAuditPages, p + 1))}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="ad-modal-footer">
@@ -1820,6 +2036,73 @@ export default function AdminDashboard() {
                 Refresh
               </button>
               <button type="button" className="ad-btn-outline" onClick={closeModal}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* AUDIT LOG DETAIL MODAL (PLAIN TEXT) */}
+      {selectedAuditLog && (
+        <div className="ad-modal-overlay top-layer" onClick={() => setSelectedAuditLog(null)}>
+          <div className="ad-modal narrow" onClick={(e) => e.stopPropagation()}>
+            <div className="ad-modal-header">
+              <h2 className="ad-modal-title">Audit Log Details</h2>
+              <button type="button" className="ad-modal-close" onClick={() => setSelectedAuditLog(null)}>
+                <CloseIcon />
+              </button>
+            </div>
+            <div className="ad-modal-body">
+              <div className="ad-form-group">
+                <span className="ad-form-label">Timestamp</span>
+                <div>{formatTimestamp(selectedAuditLog.timestamp)}</div>
+              </div>
+              <div className="ad-form-group">
+                <span className="ad-form-label">User / Role</span>
+                <div>{selectedAuditLog.actor}</div>
+              </div>
+              <div className="ad-form-group">
+                <span className="ad-form-label">Action & Target</span>
+                <div>{selectedAuditLog.action} · {selectedAuditLog.target}</div>
+              </div>
+              {selectedAuditLog.oldData != null && (
+                <div className="ad-form-group">
+                  <span className="ad-form-label">Previous Values</span>
+                  <div className="ad-plain-box">
+                    {formatPlainTextBlock(selectedAuditLog.oldData)}
+                  </div>
+                </div>
+              )}
+              {selectedAuditLog.newData != null && (
+                <div className="ad-form-group">
+                  <span className="ad-form-label">New Values</span>
+                  <div className="ad-plain-box">
+                    {formatPlainTextBlock(selectedAuditLog.newData)}
+                  </div>
+                </div>
+              )}
+              {selectedAuditLog.changedFields != null && (
+                <div className="ad-form-group">
+                  <span className="ad-form-label">Changed Fields</span>
+                  <div className="ad-plain-box">
+                    {formatPlainTextBlock(selectedAuditLog.changedFields)}
+                  </div>
+                </div>
+              )}
+              {selectedAuditLog.oldData == null &&
+                selectedAuditLog.newData == null &&
+                selectedAuditLog.changedFields == null && (
+                  <div className="ad-form-group">
+                    <span className="ad-form-label">Details</span>
+                    <div className="ad-plain-box">
+                      {formatPlainTextBlock(selectedAuditLog.plainDetails)}
+                    </div>
+                  </div>
+                )}
+            </div>
+            <div className="ad-modal-footer">
+              <button type="button" className="ad-btn-outline" onClick={() => setSelectedAuditLog(null)}>
                 Close
               </button>
             </div>
