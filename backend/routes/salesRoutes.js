@@ -9,8 +9,8 @@ router.get('/archived', requireAuth.only('admin', 'treasurer'), salesController.
 // Allow Admin & Treasurer to archive a sale
 router.put('/:id/archive', requireAuth.only('admin', 'treasurer'), salesController.archiveSale);
 router.put('/archive', requireAuth.only('admin', 'treasurer'), salesController.archiveSale);
+router.put('/:id/restore', requireAuth.only('admin', 'treasurer'), salesController.restoreSale);
 router.put('/restore', requireAuth.only('admin', 'treasurer'), salesController.restoreSale);
-
 // Fetch specific client balance by Sale ID
 router.get('/:sale_id/balance', requireAuth.only('admin', 'treasurer'), salesController.getClientBalance);
 router.get('/:sale_id/schedules', requireAuth.only('admin', 'treasurer'), salesController.getSchedules);

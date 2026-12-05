@@ -19,17 +19,25 @@ exports.purgeArchive = async (req, res) => {
 };
 
 // Returns all records from audit.change_log (populated by fn_log_changes). Admin only.
+// Returns paginated records from audit.change_log (populated by fn_log_changes). Admin only.
 exports.getAuditLogs = async (req, res) => {
     if (req.role !== 'admin') {
         return res.status(403).json({ error: 'Only the Admin can view audit logs.' });
     }
 
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+    const offset = (page - 1) * limit;
+
     try {
         const result = await executeSecureQuery(
             req.role,
-            `SELECT * FROM audit.change_log ORDER BY 1 DESC`
+            `SELECT *, COUNT(*) OVER()::int AS total_count FROM audit.change_log ORDER BY 1 DESC LIMIT $1 OFFSET $2`,
+            [limit, offset]
         );
-        res.json({ rows: result.rows });
+        const totalCount = result.rows.length > 0 ? result.rows[0].total_count : 0;
+        const rows = result.rows.map(({ total_count, ...rest }) => rest);
+        res.json({ page, limit, total_count: totalCount, rows });
     } catch (err) {
         res.status(err.status || 500).json({ error: err.message });
     }

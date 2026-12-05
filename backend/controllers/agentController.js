@@ -1,43 +1,54 @@
 const AGENT_COLS = 'id, name, contact_no, address, is_active, is_archived, status, approved_at';
 const { executeSecureQuery } = require('../config/db');
 
+const parsePositiveId = (val) => {
+    if (typeof val === 'string' && /^\d+$/.test(val.trim())) {
+        const n = Number(val.trim());
+        return Number.isSafeInteger(n) && n > 0 ? n : null;
+    }
+    return Number.isInteger(val) && val > 0 ? val : null;
+};
+
 // Fetch logged-in agent's own profile, assigned clients, and assigned properties
 exports.getMyAgentDashboard = async (req, res) => {
     if (req.role !== 'agent' || !req.agentId) {
         return res.status(403).json({ error: 'Agent access only.' });
     }
 
-    const agentId = Number(req.agentId);
-    if (!Number.isInteger(agentId) || agentId <= 0) {
+    const agentId = parsePositiveId(req.agentId);
+    if (!agentId) {
         return res.status(400).json({ error: 'Invalid agent id.' });
     }
 
     try {
-        // Use read role context while strictly filtering all queries by the verified agentId
-        const [agentRes, clientsRes, propertiesRes] = await Promise.all([
+        // Uses req.role ('agent') + agentId so PostgreSQL RLS enforces agent isolation
+                const [agentRes, clientsRes, propertiesRes] = await Promise.all([
             executeSecureQuery(
-                'treasurer',
+                req.role,
                 `SELECT id, name, contact_no, address, is_active, status, approved_at
                  FROM app.agents
                  WHERE id = $1 AND is_archived = FALSE`,
-                [agentId]
+                [agentId],
+                agentId
             ),
             executeSecureQuery(
-                'treasurer',
+                req.role,
                 `SELECT id, full_name, contact_no, address, created_at, assigned_agent_id
                  FROM app.clients
                  WHERE assigned_agent_id = $1 AND is_archived = FALSE
                  ORDER BY created_at DESC`,
-                [agentId]
+                [agentId],
+                agentId
             ),
             executeSecureQuery(
-                'treasurer',
+                req.role,
                 `SELECT DISTINCT p.*
                  FROM app.properties p
                  INNER JOIN app.sales s ON s.property_id = p.id
                  WHERE s.agent_id = $1 AND s.is_archived = FALSE AND p.is_archived = FALSE
                  ORDER BY p.created_at DESC`,
-                [agentId]
+                [agentId],
+                agentId
             )
         ]);
 
@@ -73,25 +84,25 @@ exports.getArchivedAgents = async (req, res) => {
 
 // Archive an agent (admin or treasurer)
 exports.archiveAgent = async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid agent id' });
+    const id = parsePositiveId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid agent id' });
     try {
         await executeSecureQuery(req.role, `CALL app.sp_archive_agent($1)`, [id]);
         res.json({ message: 'Agent archived.' });
     } catch (err) {
-        res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
+        res.status(err.status || (err.code === 'P0001' ? 400 : 500)).json({ error: err.message });
     }
 };
 
 // Restore an archived agent (admin or treasurer).
 exports.restoreAgent = async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid agent id' });
+    const id = parsePositiveId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid agent id' });
     try {
         await executeSecureQuery(req.role, `CALL app.sp_restore_agent($1)`, [id]);
         res.json({ message: 'Agent restored.' });
     } catch (err) {
-        res.status(err.code === 'P0001' ? 400 : 500).json({ error: err.message });
+        res.status(err.status || (err.code === 'P0001' ? 400 : 500)).json({ error: err.message });
     }
 };
 
@@ -104,8 +115,8 @@ exports.getPendingAgents = async (req, res) => {
 };
 
 const decide = (proc, message) => async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid agent id' });
+    const id = parsePositiveId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid agent id' });
     try {
         await executeSecureQuery(req.role, `CALL app.${proc}($1)`, [id]);
         res.json({ message });
@@ -116,9 +127,9 @@ exports.rejectAgent  = decide('sp_reject_agent', 'Agent rejected.');
 
 exports.setAgentPassword = async (req, res) => {
     const bcrypt = require('bcryptjs');
-    const id = parseInt(req.params.id);
+    const id = parsePositiveId(req.params.id);
     const password = req.body?.password;
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid agent id' });
+    if (!id) return res.status(400).json({ error: 'Invalid agent id' });
     if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
         return res.status(400).json({ error: 'Password must be 8 to 72 characters.' });
     }
@@ -131,8 +142,8 @@ exports.setAgentPassword = async (req, res) => {
 
 // Update an agent's name, address and contact number (admin or treasurer)
 exports.updateAgent = async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid agent id' });
+    const id = parsePositiveId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid agent id' });
 
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     const address = typeof req.body?.address === 'string' ? req.body.address.trim() : '';

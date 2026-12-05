@@ -42,6 +42,9 @@ exports.logout = async (req, res) => {
 
     try {
         const decoded = jwt.decode(token);
+        if (!decoded || !decoded.exp) {
+            return res.status(400).json({ error: 'Invalid token payload' });
+        }
         const expiresAt = new Date(decoded.exp * 1000);
 
         await pool.query(

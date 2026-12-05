@@ -3,12 +3,6 @@ const path = require('path');
 const { Pool } = require('pg');
 require('dotenv').config();
 
-// SSL settings for the database connection:
-//   DB_SSL=false           -> no SSL (LOCAL test database only)
-//   DB_SSL_CA_PATH=<file>  -> SSL with full certificate checking (recommended for Supabase).
-//                             Put the Supabase CA certificate file in backend/certs/ and
-//                             set DB_SSL_CA_PATH=certs/yourfile.crt
-//   (neither)              -> SSL on, certificate NOT checked (works, but weaker)
 function buildSsl() {
   if (process.env.DB_SSL === 'false') return false;
   if (process.env.DB_SSL_CA_PATH) {
@@ -30,12 +24,13 @@ const pool = new Pool({
 // An idle connection dropping must not crash the server
 pool.on('error', (err) => console.error('[DB POOL] idle client error:', err.message));
 
-async function executeSecureQuery(role, queryText, queryParams = []) {
+async function executeSecureQuery(role, queryText, queryParams = [], agentId = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query(`SET LOCAL TIME ZONE 'Asia/Manila'`);   // CURRENT_DATE = Philippine date
     await client.query(`SELECT set_config('app.current_role', $1, true)`, [role]);
+    await client.query(`SELECT set_config('app.current_agent_id', $1, true)`, [agentId ? String(agentId) : '']);
     const result = await client.query(queryText, queryParams);
     await client.query('COMMIT');
     return result;
@@ -53,7 +48,6 @@ async function executeSecureQuery(role, queryText, queryParams = []) {
     client.release();
   }
 }
-
 // We use the raw pool (no RLS) for checking tokens
 async function checkIfTokenBlacklisted(token) {
     const result = await pool.query('SELECT 1 FROM app.blacklisted_tokens WHERE token = $1', [token]);
