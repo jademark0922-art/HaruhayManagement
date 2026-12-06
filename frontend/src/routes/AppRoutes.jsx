@@ -8,12 +8,11 @@ import TreasurerLayout from '../components/treasurer/TreasurerLayout';
 import TreasurerDashboard from '../pages/treasurer/TreasurerDashboard';
 import TreasurerClients from '../pages/treasurer/TreasurerClients';
 import TreasurerProperties from '../pages/treasurer/TreasurerProperties';
-// Uncomment each page below as we build it:
-// import TreasurerSales from '../pages/treasurer/TreasurerSales';
-// import TreasurerPayments from '../pages/treasurer/TreasurerPayments';
-// import TreasurerDocuments from '../pages/treasurer/TreasurerDocuments';
-// import TreasurerStaff from '../pages/treasurer/TreasurerStaff';
-// import TreasurerReports from '../pages/treasurer/TreasurerReports';
+import TreasurerSales from '../pages/treasurer/TreasurerSales';
+import TreasurerPayments from '../pages/treasurer/TreasurerPayments';
+import TreasurerDocuments from '../pages/treasurer/TreasurerDocuments';
+import TreasurerStaff from '../pages/treasurer/TreasurerStaff';
+import TreasurerReports from '../pages/treasurer/TreasurerReports';
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import { ROLES } from '../utils/constants';
 
@@ -35,11 +34,11 @@ export default function AppRoutes() {
           <Route path="dashboard" element={<TreasurerDashboard />} />
           <Route path="clients" element={<TreasurerClients />} />
           <Route path="properties" element={<TreasurerProperties />} />
-          {/* <Route path="sales" element={<TreasurerSales />} /> */}
-          {/* <Route path="payments" element={<TreasurerPayments />} /> */}
-          {/* <Route path="documents" element={<TreasurerDocuments />} /> */}
-          {/* <Route path="staff" element={<TreasurerStaff />} /> */}
-          {/* <Route path="reports" element={<TreasurerReports />} /> */}
+          <Route path="sales" element={<TreasurerSales />} />
+          <Route path="payments" element={<TreasurerPayments />} />
+          <Route path="documents" element={<TreasurerDocuments />} />
+          <Route path="staff" element={<TreasurerStaff />} />
+          <Route path="reports" element={<TreasurerReports />} />
         </Route>
       </Route>
 

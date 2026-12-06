@@ -19,6 +19,25 @@ const NAV_ITEMS = [
   { to: '/treasurer/reports', label: 'Reports', icon: 'chart' },
 ];
 
+const DEVELOPERS = [
+  {
+    name: 'Mischi Jeda J. Elumba',
+    facebook: 'https://www.facebook.com/mischijeda.elumba.1/',
+  },
+  {
+    name: 'Jade Mark B. Caincay',
+    facebook: 'https://www.facebook.com/gwapooo.jm',
+  },
+  {
+    name: 'Yves L. Calabroso',
+    facebook: 'https://www.facebook.com/ybizzzz',
+  },
+  {
+    name: 'Roderick S. Obordo',
+    facebook: 'https://www.facebook.com/profile.php?id=61590524484769',
+  },
+];
+
 const NavIcon = ({ name }) => {
   switch (name) {
     case 'dashboard':
@@ -44,6 +63,7 @@ export default function TreasurerLayout() {
   const { signOut, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showInfoModal, setShowInfoModal] = useState(false);
 
   const initialProfile = useMemo(() => {
     try {
@@ -102,24 +122,16 @@ export default function TreasurerLayout() {
         <div className="tr-nav-right">
           <button
             type="button"
-            className="tr-profile"
-            onClick={() => setShowProfileModal(true)}
-            title="Edit your name"
+            className="tr-info-btn"
+            onClick={() => setShowInfoModal(true)}
+            title="System Developers"
+            aria-label="System Developers"
           >
-            <div className="tr-avatar">{profileInitials || '?'}</div>
-            <div className="tr-user-info">
-              <span className="tr-user-name">{fullProfileName || 'Treasurer'}</span>
-              <span className="tr-user-role">Treasurer</span>
-            </div>
-          </button>
-
-          <button type="button" className="tr-signout" onClick={signOut} title="Sign Out">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
             </svg>
-            <span>Sign Out</span>
           </button>
         </div>
       </nav>
@@ -131,6 +143,24 @@ export default function TreasurerLayout() {
         )}
 
         <aside className={`tr-sidebar ${sidebarOpen ? 'open' : ''}`}>
+          <div className="tr-sidebar-profile-wrap">
+            <button
+              type="button"
+              className="tr-profile tr-sidebar-profile"
+              onClick={() => {
+                setSidebarOpen(false);
+                setShowProfileModal(true);
+              }}
+              title="Edit your name"
+            >
+              <div className="tr-avatar">{profileInitials || '?'}</div>
+              <div className="tr-user-info">
+                <span className="tr-user-name">{fullProfileName || 'Treasurer'}</span>
+                <span className="tr-user-role">Treasurer</span>
+              </div>
+            </button>
+          </div>
+
           <div className="tr-sidebar-label">Navigation</div>
           <nav className="tr-sidebar-nav">
             {NAV_ITEMS.map((item) => (
@@ -145,12 +175,81 @@ export default function TreasurerLayout() {
               </NavLink>
             ))}
           </nav>
+
+          <div className="tr-sidebar-footer">
+            <button
+              type="button"
+              className="tr-signout tr-sidebar-signout"
+              onClick={() => {
+                setSidebarOpen(false);
+                signOut();
+              }}
+              title="Sign Out"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Sign Out</span>
+            </button>
+          </div>
         </aside>
 
         <main className="tr-main">
           <Outlet context={{ profile }} />
         </main>
       </div>
+
+      {/* SYSTEM DEVELOPERS INFO MODAL */}
+      {showInfoModal && (
+        <div className="tr-modal-overlay" onClick={() => setShowInfoModal(false)}>
+          <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
+            <div className="tr-modal-header">
+              <h2 className="tr-modal-title">System Developers</h2>
+              <button
+                type="button"
+                className="tr-modal-close"
+                onClick={() => setShowInfoModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="tr-modal-body">
+              <p className="tr-dev-intro">
+                Developed for Haruhay Realty. Connect with the development team on Facebook:
+              </p>
+              <ul className="tr-dev-list">
+                {DEVELOPERS.map((dev) => (
+                  <li key={dev.name} className="tr-dev-item">
+                    <span className="tr-dev-name">{dev.name}</span>
+                    <a
+                      href={dev.facebook}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tr-btn-outline tr-dev-link"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z" />
+                      </svg>
+                      <span>Facebook</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="tr-modal-footer">
+              <button
+                type="button"
+                className="tr-btn-primary"
+                onClick={() => setShowInfoModal(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* EDIT PROFILE MODAL */}
       {showProfileModal && (

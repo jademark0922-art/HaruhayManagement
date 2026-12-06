@@ -20,6 +20,39 @@ exports.createStaff = async (req, res) => {
     } catch (err) { sendError(res, err); }
 };
 
+// Update an existing staff member
+exports.updateStaff = async (req, res) => {
+    const id = parsePositiveInt(req.params?.id ?? req.body?.id);
+    if (!id) {
+        return res.status(400).json({ error: 'Valid staff id is required.' });
+    }
+
+    if (!isNonEmptyString(req.body?.full_name, 100)) {
+        return res.status(400).json({ error: 'full_name is required (max 100 characters).' });
+    }
+
+    const full_name = req.body.full_name.trim();
+    const contact_no = typeof req.body?.contact_no === 'string' ? req.body.contact_no.trim() || null : null;
+    const position = typeof req.body?.position === 'string' ? req.body.position.trim() || null : null;
+
+    try {
+        const result = await executeSecureQuery(
+            req.role,
+            `UPDATE app.staff
+             SET full_name = $1, contact_no = $2, position = $3
+             WHERE id = $4
+             RETURNING *`,
+            [full_name, contact_no, position, id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Staff member not found.' });
+        }
+
+        res.json({ message: 'Staff member updated!', staff: result.rows[0] });
+    } catch (err) { sendError(res, err); }
+};
+
 // Active staff
 exports.getStaff = async (req, res) => {
     try {

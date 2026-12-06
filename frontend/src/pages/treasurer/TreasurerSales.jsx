@@ -130,6 +130,7 @@ export default function TreasurerSales() {
   const [saleSelectedClientId, setSaleSelectedClientId] = useState('');
   const [saleSelectedAgentId, setSaleSelectedAgentId] = useState('');
   const [saleSearch, setSaleSearch] = useState('');
+  const [archivedSaleSearch, setArchivedSaleSearch] = useState('');
   const [saleDateSort, setSaleDateSort] = useState('recent'); // 'recent' | 'oldest'
 
   const [salesPage, setSalesPage] = useState(1);
@@ -182,8 +183,11 @@ export default function TreasurerSales() {
 
   useEffect(() => {
     setSalesPage(1);
-    setArchivedSalesPage(1);
   }, [saleSearch, saleDateSort]);
+
+  useEffect(() => {
+    setArchivedSalesPage(1);
+  }, [archivedSaleSearch, saleDateSort]);
 
   const closeModal = () => {
     setModalType(null);
@@ -191,6 +195,7 @@ export default function TreasurerSales() {
     setSaleSelectedPropertyId('');
     setSaleSelectedClientId('');
     setSaleSelectedAgentId('');
+    setArchivedSaleSearch('');
   };
 
   const reservationsByPropertyId = useMemo(() => {
@@ -221,71 +226,51 @@ export default function TreasurerSales() {
     }
   };
 
-  const filteredAndSortedSales = useMemo(() => {
-    const q = saleSearch.trim().toLowerCase();
-    const isRecent = saleDateSort === 'recent';
+  const filterAndSortSalesList = useCallback(
+    (list, query) => {
+      const q = query.trim().toLowerCase();
+      const isRecent = saleDateSort === 'recent';
 
-    return activeSales
-      .filter((sale) => {
-        if (!q) return true;
-        const idVal = sale.sale_id ?? sale.id ?? '';
-        const idCode = `sl-${String(idVal).padStart(4, '0')}`;
-        const dateLabel = formatDate(
-          sale.sale_date ?? sale.created_at ?? sale.date
-        ).toLowerCase();
-        return (
-          idCode.includes(q) ||
-          String(idVal).toLowerCase().includes(q) ||
-          String(sale.client_name || '').toLowerCase().includes(q) ||
-          String(sale.property_title || sale.title_no || '').toLowerCase().includes(q) ||
-          String(sale.agent_name || '').toLowerCase().includes(q) ||
-          String(sale.staff_name || '').toLowerCase().includes(q) ||
-          String(sale.sale_price ?? '').toLowerCase().includes(q) ||
-          dateLabel.includes(q)
-        );
-      })
-      .sort((a, b) => {
-        const tsA = getSaleTimestamp(a);
-        const tsB = getSaleTimestamp(b);
-        if (tsA !== tsB) return isRecent ? tsB - tsA : tsA - tsB;
-        const idA = Number(a.sale_id ?? a.id) || 0;
-        const idB = Number(b.sale_id ?? b.id) || 0;
-        return isRecent ? idB - idA : idA - idB;
-      });
-  }, [activeSales, saleSearch, saleDateSort]);
+      return list
+        .filter((sale) => {
+          if (!q) return true;
+          const idVal = sale.sale_id ?? sale.id ?? '';
+          const idCode = `sl-${String(idVal).padStart(4, '0')}`;
+          const dateLabel = formatDate(
+            sale.sale_date ?? sale.created_at ?? sale.date
+          ).toLowerCase();
+          return (
+            idCode.includes(q) ||
+            String(idVal).toLowerCase().includes(q) ||
+            String(sale.client_name || '').toLowerCase().includes(q) ||
+            String(sale.property_title || sale.title_no || '').toLowerCase().includes(q) ||
+            String(sale.agent_name || '').toLowerCase().includes(q) ||
+            String(sale.staff_name || '').toLowerCase().includes(q) ||
+            String(sale.sale_price ?? '').toLowerCase().includes(q) ||
+            dateLabel.includes(q)
+          );
+        })
+        .sort((a, b) => {
+          const tsA = getSaleTimestamp(a);
+          const tsB = getSaleTimestamp(b);
+          if (tsA !== tsB) return isRecent ? tsB - tsA : tsA - tsB;
+          const idA = Number(a.sale_id ?? a.id) || 0;
+          const idB = Number(b.sale_id ?? b.id) || 0;
+          return isRecent ? idB - idA : idA - idB;
+        });
+    },
+    [saleDateSort]
+  );
 
-  const filteredAndSortedArchivedSales = useMemo(() => {
-    const q = saleSearch.trim().toLowerCase();
-    const isRecent = saleDateSort === 'recent';
+  const filteredAndSortedSales = useMemo(
+    () => filterAndSortSalesList(activeSales, saleSearch),
+    [activeSales, saleSearch, filterAndSortSalesList]
+  );
 
-    return archivedSales
-      .filter((sale) => {
-        if (!q) return true;
-        const idVal = sale.sale_id ?? sale.id ?? '';
-        const idCode = `sl-${String(idVal).padStart(4, '0')}`;
-        const dateLabel = formatDate(
-          sale.sale_date ?? sale.created_at ?? sale.date
-        ).toLowerCase();
-        return (
-          idCode.includes(q) ||
-          String(idVal).toLowerCase().includes(q) ||
-          String(sale.client_name || '').toLowerCase().includes(q) ||
-          String(sale.property_title || sale.title_no || '').toLowerCase().includes(q) ||
-          String(sale.agent_name || '').toLowerCase().includes(q) ||
-          String(sale.staff_name || '').toLowerCase().includes(q) ||
-          String(sale.sale_price ?? '').toLowerCase().includes(q) ||
-          dateLabel.includes(q)
-        );
-      })
-      .sort((a, b) => {
-        const tsA = getSaleTimestamp(a);
-        const tsB = getSaleTimestamp(b);
-        if (tsA !== tsB) return isRecent ? tsB - tsA : tsA - tsB;
-        const idA = Number(a.sale_id ?? a.id) || 0;
-        const idB = Number(b.sale_id ?? b.id) || 0;
-        return isRecent ? idB - idA : idA - idB;
-      });
-  }, [archivedSales, saleSearch, saleDateSort]);
+  const filteredAndSortedArchivedSales = useMemo(
+    () => filterAndSortSalesList(archivedSales, archivedSaleSearch),
+    [archivedSales, archivedSaleSearch, filterAndSortSalesList]
+  );
 
   const paginatedSales = usePagination(filteredAndSortedSales, salesPage, setSalesPage);
   const paginatedArchivedSales = usePagination(
@@ -515,6 +500,7 @@ export default function TreasurerSales() {
               type="button"
               className="tr-btn-outline with-icon"
               onClick={() => {
+                setArchivedSaleSearch('');
                 setArchivedSalesPage(1);
                 setModalType('archived_sales');
               }}
@@ -746,6 +732,28 @@ export default function TreasurerSales() {
               </button>
             </div>
             <div className="tr-modal-body">
+              <div className="tr-toolbar" style={{ marginBottom: '14px' }}>
+                <div className="tr-search-input-wrapper" style={{ maxWidth: '100%', flex: 1 }}>
+                  <SearchIcon />
+                  <input
+                    type="text"
+                    placeholder="Search archived sales by ID, client, title no., agent..."
+                    value={archivedSaleSearch}
+                    onChange={(e) => setArchivedSaleSearch(e.target.value)}
+                  />
+                  {archivedSaleSearch && (
+                    <button
+                      type="button"
+                      className="tr-clear-search"
+                      onClick={() => setArchivedSaleSearch('')}
+                      title="Clear search"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div className="tr-table-wrapper">
                 <table className="tr-table">
                   <thead>

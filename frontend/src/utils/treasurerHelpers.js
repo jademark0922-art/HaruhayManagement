@@ -39,6 +39,14 @@ export const getSaleTimestamp = (sale) => {
   return Number.isNaN(ts) ? 0 : ts;
 };
 
+export const getPaymentTimestamp = (item) => {
+  const raw =
+    item?.payment_date ?? item?.expense_date ?? item?.created_at ?? item?.date ?? null;
+  if (!raw) return 0;
+  const ts = new Date(raw).getTime();
+  return Number.isNaN(ts) ? 0 : ts;
+};
+
 export const extractList = (res) => {
   const root = res?.data;
   if (!root) return [];

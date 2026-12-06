@@ -35,6 +35,36 @@ const CloseIcon = () => (
 const MAX_PHOTO_SIZE_BYTES = 10 * 1024 * 1024; // 10MB per image
 const PAGE_SIZE = 20;
 
+const TIME_OPTIONS = Array.from({ length: 96 }, (_, idx) => {
+  const totalMinutes = idx * 15;
+  const hours24 = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const value = `${String(hours24).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  const period = hours24 >= 12 ? 'PM' : 'AM';
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const label = `${hours12}:${String(minutes).padStart(2, '0')} ${period}`;
+  return { value, label };
+});
+
+const getLocalTodayDate = () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const combineDateAndTimeToDate = (dateStr, timeStr) => {
+  if (!dateStr) return null;
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  const [year, month, day] = parts;
+  const [hours = 23, minutes = 59] = String(timeStr || '23:59')
+    .split(':')
+    .map(Number);
+  return new Date(year, month - 1, day, hours, minutes, 0, 0);
+};
+
 const PROPERTY_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'available', label: 'Available' },
@@ -177,6 +207,33 @@ function PaginationBar({ pagination, onPageChange, label = 'entries' }) {
   );
 }
 
+const PHOTO_GRID_STYLE = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
+  gap: '10px',
+  marginTop: '8px',
+};
+
+const PHOTO_CARD_STYLE = {
+  position: 'relative',
+  border: '1px solid #e5e7eb',
+  borderRadius: '8px',
+  padding: '6px',
+  background: '#f9fafb',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '6px',
+};
+
+const PHOTO_THUMB_STYLE = {
+  width: '100%',
+  height: '82px',
+  objectFit: 'cover',
+  borderRadius: '6px',
+  display: 'block',
+  background: '#e5e7eb',
+};
+
 export default function TreasurerProperties() {
   const [properties, setProperties] = useState([]);
   const [archivedProperties, setArchivedProperties] = useState([]);
@@ -184,9 +241,10 @@ export default function TreasurerProperties() {
   const [clients, setClients] = useState([]);
   const [agents, setAgents] = useState([]);
 
-  const [showArchivedProperties, setShowArchivedProperties] = useState(false);
   const [propertyStatusFilter, setPropertyStatusFilter] = useState('all'); // 'all' | 'available' | 'reserved'
   const [propertySearch, setPropertySearch] = useState('');
+  const [soldSearch, setSoldSearch] = useState('');
+  const [archivedSearch, setArchivedSearch] = useState('');
 
   const [newPropertyFiles, setNewPropertyFiles] = useState([]);
   const [newPropertyCaption, setNewPropertyCaption] = useState('');
@@ -197,24 +255,27 @@ export default function TreasurerProperties() {
 
   const [reserveClientId, setReserveClientId] = useState('');
   const [reserveAgentId, setReserveAgentId] = useState('');
-  const [reserveExpiresAt, setReserveExpiresAt] = useState('');
+  const [reserveExpiryDate, setReserveExpiryDate] = useState('');
+  const [reserveExpiryTime, setReserveExpiryTime] = useState('23:45');
   const [reserveNotes, setReserveNotes] = useState('');
   const [activeReservationDetail, setActiveReservationDetail] = useState(null);
   const [loadingReservationDetail, setLoadingReservationDetail] = useState(false);
 
   const [propertiesPage, setPropertiesPage] = useState(1);
   const [soldPropertiesPage, setSoldPropertiesPage] = useState(1);
+  const [archivedPropertiesPage, setArchivedPropertiesPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modalType, setModalType] = useState(null);
-  // 'property' | 'property_photos' | 'reserve_property' | 'reservation_details' | 'sold_properties'
+  // 'property' | 'property_photos' | 'reserve_property' | 'reservation_details' | 'sold_properties' | 'archived_properties'
   const [editingEntity, setEditingEntity] = useState(null);
   const [noticeModal, setNoticeModal] = useState(null);
   const [confirmModal, setConfirmModal] = useState(null);
 
   const newPropFileInputRef = useRef(null);
   const addPhotoFileInputRef = useRef(null);
+  const reserveDateInputRef = useRef(null);
 
   const showNotice = (title, message) => setNoticeModal({ title, message });
   const askConfirm = (title, message, onConfirm, confirmLabel = 'Confirm') => {
@@ -267,8 +328,15 @@ export default function TreasurerProperties() {
 
   useEffect(() => {
     setPropertiesPage(1);
+  }, [propertySearch, propertyStatusFilter]);
+
+  useEffect(() => {
     setSoldPropertiesPage(1);
-  }, [propertySearch, propertyStatusFilter, showArchivedProperties]);
+  }, [soldSearch]);
+
+  useEffect(() => {
+    setArchivedPropertiesPage(1);
+  }, [archivedSearch]);
 
   const closeModal = () => {
     clearPhotoPickers();
@@ -276,9 +344,12 @@ export default function TreasurerProperties() {
     setEditingEntity(null);
     setReserveClientId('');
     setReserveAgentId('');
-    setReserveExpiresAt('');
+    setReserveExpiryDate('');
+    setReserveExpiryTime('23:45');
     setReserveNotes('');
     setActiveReservationDetail(null);
+    setSoldSearch('');
+    setArchivedSearch('');
   };
 
   const reservationsByPropertyId = useMemo(() => {
@@ -291,88 +362,66 @@ export default function TreasurerProperties() {
     return map;
   }, [activeReservations]);
 
+  const matchesPropertyQuery = useCallback((prop, rawQuery) => {
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) return true;
+    const propId = prop._id ?? prop.id ?? prop.property_id ?? '';
+    const idCode = `pr-${String(propId).padStart(4, '0')}`;
+    const areaVal = prop.area_sqm ?? prop.lot_area ?? '';
+    const priceVal = prop.asking_price ?? prop.price ?? '';
+    const statusVal = String(prop.status || '').toLowerCase();
+    return (
+      idCode.includes(q) ||
+      String(propId).toLowerCase().includes(q) ||
+      String(prop.title_no || '').toLowerCase().includes(q) ||
+      String(prop.location || '').toLowerCase().includes(q) ||
+      String(areaVal).toLowerCase().includes(q) ||
+      String(priceVal).toLowerCase().includes(q) ||
+      statusVal.includes(q)
+    );
+  }, []);
+
   const soldProperties = useMemo(() => {
-    const q = propertySearch.trim().toLowerCase();
     return properties
       .map((prop, idx) => ({ ...prop, _id: prop.id ?? prop.property_id ?? idx + 1 }))
       .filter((prop) => String(prop.status || '').toLowerCase() === 'sold')
-      .filter((prop) => {
-        if (!q) return true;
-        const idCode = `pr-${String(prop._id).padStart(4, '0')}`;
-        const areaVal = prop.area_sqm ?? prop.lot_area ?? '';
-        const priceVal = prop.asking_price ?? prop.price ?? '';
-        return (
-          idCode.includes(q) ||
-          String(prop._id).toLowerCase().includes(q) ||
-          String(prop.title_no || '').toLowerCase().includes(q) ||
-          String(prop.location || '').toLowerCase().includes(q) ||
-          String(areaVal).toLowerCase().includes(q) ||
-          String(priceVal).toLowerCase().includes(q)
-        );
-      });
-  }, [properties, propertySearch]);
+      .filter((prop) => matchesPropertyQuery(prop, soldSearch));
+  }, [properties, soldSearch, matchesPropertyQuery]);
+
+  const filteredArchivedProperties = useMemo(() => {
+    return archivedProperties
+      .map((prop, idx) => ({ ...prop, _id: prop.id ?? prop.property_id ?? idx + 1 }))
+      .filter((prop) => matchesPropertyQuery(prop, archivedSearch));
+  }, [archivedProperties, archivedSearch, matchesPropertyQuery]);
 
   const nonSoldActiveProperties = useMemo(() => {
     return properties.filter((p) => String(p.status || 'available').toLowerCase() !== 'sold');
   }, [properties]);
 
   const propertyCounts = useMemo(() => {
-    const source = showArchivedProperties ? archivedProperties : nonSoldActiveProperties;
     return {
-      all: source.length,
-      available: source.filter(
+      all: nonSoldActiveProperties.length,
+      available: nonSoldActiveProperties.filter(
         (p) => String(p.status || 'available').toLowerCase() === 'available'
       ).length,
-      reserved: source.filter((p) => String(p.status || '').toLowerCase() === 'reserved')
-        .length,
+      reserved: nonSoldActiveProperties.filter(
+        (p) => String(p.status || '').toLowerCase() === 'reserved'
+      ).length,
     };
-  }, [nonSoldActiveProperties, archivedProperties, showArchivedProperties]);
+  }, [nonSoldActiveProperties]);
 
   const filteredProperties = useMemo(() => {
-    const source = showArchivedProperties ? archivedProperties : nonSoldActiveProperties;
-    const q = propertySearch.trim().toLowerCase();
-
-    return source.filter((prop, idx) => {
+    return nonSoldActiveProperties.filter((prop, idx) => {
       const propId = prop.id ?? prop.property_id ?? idx + 1;
-      const statusVal = showArchivedProperties
-        ? 'archived'
-        : String(prop.status || 'available').toLowerCase();
+      const statusVal = String(prop.status || 'available').toLowerCase();
 
-      if (
-        !showArchivedProperties &&
-        propertyStatusFilter !== 'all' &&
-        statusVal !== propertyStatusFilter
-      ) {
+      if (propertyStatusFilter !== 'all' && statusVal !== propertyStatusFilter) {
         return false;
       }
 
-      if (!q) return true;
-      const idCode = `pr-${String(propId).padStart(4, '0')}`;
-      const areaVal = prop.area_sqm ?? prop.lot_area ?? '';
-      const priceVal = prop.asking_price ?? prop.price ?? '';
-      const resv = reservationsByPropertyId.get(Number(propId));
-      const resvClient = resv?.client_name || '';
-      const resvAgent = resv?.agent_name || '';
-      return (
-        idCode.includes(q) ||
-        String(propId).toLowerCase().includes(q) ||
-        String(prop.title_no || '').toLowerCase().includes(q) ||
-        String(prop.location || '').toLowerCase().includes(q) ||
-        String(areaVal).toLowerCase().includes(q) ||
-        String(priceVal).toLowerCase().includes(q) ||
-        String(resvClient).toLowerCase().includes(q) ||
-        String(resvAgent).toLowerCase().includes(q) ||
-        statusVal.includes(q)
-      );
+      return matchesPropertyQuery({ ...prop, _id: propId }, propertySearch);
     });
-  }, [
-    nonSoldActiveProperties,
-    archivedProperties,
-    showArchivedProperties,
-    propertyStatusFilter,
-    propertySearch,
-    reservationsByPropertyId,
-  ]);
+  }, [nonSoldActiveProperties, propertyStatusFilter, propertySearch, matchesPropertyQuery]);
 
   const paginatedProperties = usePagination(
     filteredProperties,
@@ -383,6 +432,11 @@ export default function TreasurerProperties() {
     soldProperties,
     soldPropertiesPage,
     setSoldPropertiesPage
+  );
+  const paginatedArchivedProperties = usePagination(
+    filteredArchivedProperties,
+    archivedPropertiesPage,
+    setArchivedPropertiesPage
   );
 
   // Download single photo from Property Photos modal
@@ -418,7 +472,7 @@ export default function TreasurerProperties() {
       link.click();
       document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-    } catch (err) {
+    } catch {
       const link = document.createElement('a');
       link.href = photoUrl;
       link.download = `${titleSlug}_photo_${index + 1}.jpg`;
@@ -449,7 +503,8 @@ export default function TreasurerProperties() {
     setEditingEntity(prop);
     setReserveClientId('');
     setReserveAgentId('');
-    setReserveExpiresAt('');
+    setReserveExpiryDate('');
+    setReserveExpiryTime('23:45');
     setReserveNotes('');
     setModalType('reserve_property');
   };
@@ -486,10 +541,13 @@ export default function TreasurerProperties() {
       notes: reserveNotes.trim() || '',
     };
 
-    if (reserveExpiresAt) {
-      const parsedDate = new Date(reserveExpiresAt);
-      if (Number.isNaN(parsedDate.getTime()) || parsedDate <= new Date()) {
-        showNotice('Invalid Expiry Date', 'Expiry date and time must be in the future.');
+    if (reserveExpiryDate) {
+      const parsedDate = combineDateAndTimeToDate(reserveExpiryDate, reserveExpiryTime);
+      if (!parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate <= new Date()) {
+        showNotice(
+          'Invalid Expiry Date & Time',
+          'Please choose a future date and time for the reservation expiration.'
+        );
         return;
       }
       payload.expires_at = parsedDate.toISOString();
@@ -519,9 +577,11 @@ export default function TreasurerProperties() {
     setLoadingReservationDetail(true);
     try {
       const res = await axiosClient.get(`/properties/${prop.id}/reservation`);
-      const fetched = res?.data?.reservation || res?.data?.data?.reservation || null;
-      if (fetched) setActiveReservationDetail(fetched);
-    } catch (err) {
+      const fetched = res?.data?.reservation || res?.data?.data?.reservation || res?.data?.data || null;
+      if (fetched && typeof fetched === 'object') {
+        setActiveReservationDetail((prev) => ({ ...(prev || {}), ...fetched }));
+      }
+    } catch {
       // Keep cached reservation if endpoint fallback is used
     } finally {
       setLoadingReservationDetail(false);
@@ -665,7 +725,6 @@ export default function TreasurerProperties() {
       }
 
       closeModal();
-      setShowArchivedProperties(false);
       await fetchPropertiesData();
 
       if (uploadResult.warning) {
@@ -678,37 +737,6 @@ export default function TreasurerProperties() {
       }
     } catch (err) {
       showNotice('Error Creating Property', formatApiError(err, 'Unable to create property.'));
-    }
-  };
-
-  const handleSetPropertyStatus = async (prop, nextStatus) => {
-    const normalizedNext = String(nextStatus || '').toLowerCase();
-    if (normalizedNext === 'sold') {
-      showNotice(
-        'Create a Sale Instead',
-        'Properties automatically mark as sold when you create a sale. Please use the Sales tab to record a sale.'
-      );
-      return;
-    }
-
-    if (normalizedNext === 'reserved') {
-      openReservePropertyModal(prop);
-      return;
-    }
-
-    const currentStatus = String(prop.status || '').toLowerCase();
-    if (currentStatus === 'reserved') {
-      handleCancelPropertyReservation(prop);
-      return;
-    }
-
-    try {
-      await axiosClient
-        .put(`/properties/${prop.id}/status`, { status: normalizedNext })
-        .catch(() => axiosClient.put(`/properties/${prop.id}`, { status: normalizedNext }));
-      fetchPropertiesData();
-    } catch (err) {
-      showNotice('Status Update Failed', formatApiError(err, 'Unable to update status.'));
     }
   };
 
@@ -785,6 +813,38 @@ export default function TreasurerProperties() {
     [agents, selectedReserveClient]
   );
 
+  const resolvedReservedClient = useMemo(() => {
+    if (!activeReservationDetail) return '—';
+    if (activeReservationDetail.client_name) return activeReservationDetail.client_name;
+    if (activeReservationDetail.reserved_for) return activeReservationDetail.reserved_for;
+    if (activeReservationDetail.client_id) {
+      const matched = clients.find(
+        (c) => Number(c.id) === Number(activeReservationDetail.client_id)
+      );
+      return matched?.full_name || `Client #${activeReservationDetail.client_id}`;
+    }
+    return '—';
+  }, [activeReservationDetail, clients]);
+
+  const resolvedReservedAgent = useMemo(() => {
+    if (!activeReservationDetail) return 'Unassigned';
+    if (activeReservationDetail.agent_name) return activeReservationDetail.agent_name;
+    if (activeReservationDetail.agent_id) {
+      const matched = agents.find(
+        (a) => Number(a.id) === Number(activeReservationDetail.agent_id)
+      );
+      return matched?.name || `Agent #${activeReservationDetail.agent_id}`;
+    }
+    return 'Unassigned';
+  }, [activeReservationDetail, agents]);
+
+  const timeSelectOptions = useMemo(() => {
+    if (reserveExpiryTime && !TIME_OPTIONS.some((opt) => opt.value === reserveExpiryTime)) {
+      return [{ value: reserveExpiryTime, label: reserveExpiryTime }, ...TIME_OPTIONS];
+    }
+    return TIME_OPTIONS;
+  }, [reserveExpiryTime]);
+
   return (
     <div>
       <header className="tr-header">
@@ -800,7 +860,7 @@ export default function TreasurerProperties() {
         )}
 
         <div className="tr-section-title">
-          <span>{showArchivedProperties ? 'Archived Properties' : 'Properties Inventory'}</span>
+          <span>Properties Inventory</span>
           <div className="tr-btn-group">
             <button
               type="button"
@@ -822,7 +882,7 @@ export default function TreasurerProperties() {
               <SearchIcon />
               <input
                 type="text"
-                placeholder="Search title no., location, client, price..."
+                placeholder="Search title no., location, area, price..."
                 value={propertySearch}
                 onChange={(e) => setPropertySearch(e.target.value)}
               />
@@ -838,25 +898,23 @@ export default function TreasurerProperties() {
               )}
             </div>
 
-            {!showArchivedProperties && (
-              <div className="tr-control-group">
-                <label className="tr-control-label" htmlFor="tr-property-filter">
-                  Status
-                </label>
-                <select
-                  id="tr-property-filter"
-                  className="tr-filter-select"
-                  value={propertyStatusFilter}
-                  onChange={(e) => setPropertyStatusFilter(e.target.value)}
-                >
-                  {PROPERTY_FILTERS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label} ({propertyCounts[f.id]})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            <div className="tr-control-group">
+              <label className="tr-control-label" htmlFor="tr-property-filter">
+                Status
+              </label>
+              <select
+                id="tr-property-filter"
+                className="tr-filter-select"
+                value={propertyStatusFilter}
+                onChange={(e) => setPropertyStatusFilter(e.target.value)}
+              >
+                {PROPERTY_FILTERS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label} ({propertyCounts[f.id]})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="tr-toolbar-right">
@@ -864,6 +922,7 @@ export default function TreasurerProperties() {
               type="button"
               className="tr-btn-outline with-icon"
               onClick={() => {
+                setSoldSearch('');
                 setSoldPropertiesPage(1);
                 setModalType('sold_properties');
               }}
@@ -876,16 +935,13 @@ export default function TreasurerProperties() {
               type="button"
               className="tr-btn-outline with-icon"
               onClick={() => {
-                setShowArchivedProperties((prev) => !prev);
-                setPropertyStatusFilter('all');
+                setArchivedSearch('');
+                setArchivedPropertiesPage(1);
+                setModalType('archived_properties');
               }}
             >
               <ArchiveIcon />
-              <span>
-                {showArchivedProperties
-                  ? `Active Properties (${nonSoldActiveProperties.length})`
-                  : `Archived Properties (${archivedProperties.length})`}
-              </span>
+              <span>Archived Properties ({archivedProperties.length})</span>
             </button>
           </div>
         </div>
@@ -899,7 +955,7 @@ export default function TreasurerProperties() {
                 <th>Location</th>
                 <th>Area (sqm)</th>
                 <th>Asking Price</th>
-                <th>Status / Reservation</th>
+                <th>Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -916,15 +972,13 @@ export default function TreasurerProperties() {
                     No properties found.
                   </td>
                 </tr>
-              ) : !showArchivedProperties ? (
+              ) : (
                 paginatedProperties.pageItems.map((prop, idx) => {
                   const propId = prop.id ?? prop.property_id ?? idx + 1;
                   const statusVal = String(prop.status || 'available').toLowerCase();
                   const areaVal = prop.area_sqm ?? prop.lot_area;
                   const priceVal = prop.asking_price ?? prop.price;
-                  const dropdownValue = statusVal === 'reserved' ? 'reserved' : 'available';
                   const photoCount = extractPropertyPhotos(prop).length;
-                  const resv = reservationsByPropertyId.get(Number(propId));
                   return (
                     <tr key={propId}>
                       <td>PR-{String(propId).padStart(4, '0')}</td>
@@ -936,31 +990,9 @@ export default function TreasurerProperties() {
                       <td>{formatPrice(priceVal)}</td>
                       <td>
                         <span className={`tr-badge ${statusVal}`}>{statusVal}</span>
-                        {statusVal === 'reserved' && resv && (
-                          <div className="tr-resv-meta">
-                            Client:{' '}
-                            <strong>{resv.client_name || `#${resv.client_id}`}</strong>
-                            {resv.agent_name ? ` · Agent: ${resv.agent_name}` : ''}
-                          </div>
-                        )}
                       </td>
                       <td>
                         <div className="tr-btn-group">
-                          <select
-                            className="tr-form-select"
-                            style={{ padding: '5px 8px', width: 'auto', fontSize: '12px' }}
-                            value={dropdownValue}
-                            onChange={(e) =>
-                              handleSetPropertyStatus(
-                                { ...prop, id: propId, status: statusVal },
-                                e.target.value
-                              )
-                            }
-                            title="Set Property Status"
-                          >
-                            <option value="available">Available</option>
-                            <option value="reserved">Reserved</option>
-                          </select>
                           {statusVal === 'available' ? (
                             <button
                               type="button"
@@ -1007,35 +1039,6 @@ export default function TreasurerProperties() {
                             <span>Archive</span>
                           </button>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              ) : (
-                paginatedProperties.pageItems.map((prop, idx) => {
-                  const propId = prop.id ?? prop.property_id ?? idx + 1;
-                  const areaVal = prop.area_sqm ?? prop.lot_area;
-                  const priceVal = prop.asking_price ?? prop.price;
-                  return (
-                    <tr key={propId}>
-                      <td>PR-{String(propId).padStart(4, '0')}</td>
-                      <td style={{ fontWeight: 600 }}>{prop.title_no || '—'}</td>
-                      <td>{prop.location || '—'}</td>
-                      <td>
-                        {areaVal !== undefined && areaVal !== null ? `${areaVal} sqm` : '—'}
-                      </td>
-                      <td>{formatPrice(priceVal)}</td>
-                      <td>
-                        <span className="tr-badge sold">archived</span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="tr-btn-outline"
-                          onClick={() => handleRestoreProperty(propId)}
-                        >
-                          Restore
-                        </button>
                       </td>
                     </tr>
                   );
@@ -1119,15 +1122,78 @@ export default function TreasurerProperties() {
 
                 <div className="tr-form-group">
                   <label className="tr-form-label">Reservation Expiry (Optional)</label>
-                  <input
-                    type="datetime-local"
-                    className="tr-form-input"
-                    value={reserveExpiresAt}
-                    onChange={(e) => setReserveExpiresAt(e.target.value)}
-                  />
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 145px',
+                      gap: '10px',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <div
+                      className="tr-date-picker-group"
+                      style={{ width: '100%', justifyContent: 'space-between' }}
+                    >
+                      <input
+                        ref={reserveDateInputRef}
+                        type="date"
+                        min={getLocalTodayDate()}
+                        className="tr-date-input"
+                        style={{ flex: 1 }}
+                        value={reserveExpiryDate}
+                        onChange={(e) => setReserveExpiryDate(e.target.value)}
+                        aria-label="Reservation Expiry Date"
+                      />
+                      {reserveExpiryDate && (
+                        <button
+                          type="button"
+                          className="tr-clear-search"
+                          onClick={() => setReserveExpiryDate('')}
+                          title="Clear expiration date"
+                        >
+                          ×
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="tr-calendar-btn"
+                        onClick={() => {
+                          if (reserveDateInputRef.current?.showPicker) {
+                            reserveDateInputRef.current.showPicker();
+                          } else {
+                            reserveDateInputRef.current?.focus();
+                          }
+                        }}
+                        title="Open calendar"
+                        aria-label="Open calendar"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                          <line x1="16" y1="2" x2="16" y2="6" />
+                          <line x1="8" y1="2" x2="8" y2="6" />
+                          <line x1="3" y1="10" x2="21" y2="10" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    <select
+                      className="tr-form-select"
+                      style={{ height: '38px', padding: '0 10px' }}
+                      value={reserveExpiryTime}
+                      disabled={!reserveExpiryDate}
+                      onChange={(e) => setReserveExpiryTime(e.target.value)}
+                      aria-label="Reservation Expiry Time"
+                    >
+                      {timeSelectOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <span className="tr-form-hint">
-                    Leave blank for no expiry, or pick a future date/time when the hold
-                    automatically expires.
+                    Pick a date from the calendar and select an expiration time, or leave blank for
+                    no expiry.
                   </span>
                 </div>
 
@@ -1161,57 +1227,66 @@ export default function TreasurerProperties() {
         <div className="tr-modal-overlay" onClick={closeModal}>
           <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
             <div className="tr-modal-header">
-              <h2 className="tr-modal-title">
-                Active Reservation —{' '}
-                {editingEntity.title_no || `PR-${String(editingEntity.id).padStart(4, '0')}`}
-              </h2>
+              <h2 className="tr-modal-title">Reservation Details</h2>
               <button type="button" className="tr-modal-close" onClick={closeModal}>
                 <CloseIcon />
               </button>
             </div>
             <div className="tr-modal-body">
+              <div className="tr-info-callout" style={{ marginBottom: '14px' }}>
+                <strong>
+                  {editingEntity.title_no ||
+                    `PR-${String(editingEntity.id).padStart(4, '0')}`}
+                </strong>
+                {editingEntity.location ? ` · ${editingEntity.location}` : ''}
+              </div>
+
               {loadingReservationDetail && !activeReservationDetail ? (
                 <div className="tr-empty-message" style={{ marginTop: 0 }}>
                   Loading reservation details...
                 </div>
               ) : activeReservationDetail ? (
-                <div className="tr-balance-grid">
-                  <div className="tr-balance-item">
-                    <div className="tr-balance-label">Reserved Client</div>
-                    <div className="tr-balance-val" style={{ fontSize: '14px' }}>
-                      {activeReservationDetail.client_name ||
-                        `Client #${activeReservationDetail.client_id}`}
-                    </div>
-                  </div>
-                  <div className="tr-balance-item">
-                    <div className="tr-balance-label">Assigned Agent</div>
-                    <div className="tr-balance-val" style={{ fontSize: '14px' }}>
-                      {activeReservationDetail.agent_name || 'Unassigned'}
-                    </div>
-                  </div>
-                  <div className="tr-balance-item">
-                    <div className="tr-balance-label">Reserved At</div>
-                    <div className="tr-balance-val" style={{ fontSize: '13px' }}>
-                      {formatDateTime(activeReservationDetail.reserved_at)}
-                    </div>
-                  </div>
-                  <div className="tr-balance-item">
-                    <div className="tr-balance-label">Expires At</div>
-                    <div className="tr-balance-val" style={{ fontSize: '13px' }}>
-                      {activeReservationDetail.expires_at
-                        ? formatDateTime(activeReservationDetail.expires_at)
-                        : 'No expiry'}
-                    </div>
-                  </div>
-                  {activeReservationDetail.notes && (
-                    <div className="tr-balance-item" style={{ gridColumn: '1 / -1' }}>
-                      <div className="tr-balance-label">Notes</div>
-                      <div style={{ fontSize: '13px', color: 'var(--text-dark)' }}>
-                        {activeReservationDetail.notes}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <dl
+                  style={{
+                    margin: 0,
+                    display: 'grid',
+                    gridTemplateColumns: '125px 1fr',
+                    rowGap: '10px',
+                    columnGap: '12px',
+                    fontSize: '13.5px',
+                  }}
+                >
+                  <dt style={{ color: 'var(--text-light)', fontWeight: 600 }}>Reserved For</dt>
+                  <dd style={{ margin: 0, fontWeight: 600, color: 'var(--text-dark)' }}>
+                    {resolvedReservedClient}
+                  </dd>
+
+                  <dt style={{ color: 'var(--text-light)', fontWeight: 600 }}>Assigned Agent</dt>
+                  <dd style={{ margin: 0, color: 'var(--text-dark)' }}>
+                    {resolvedReservedAgent}
+                  </dd>
+
+                  <dt style={{ color: 'var(--text-light)', fontWeight: 600 }}>Reserved At</dt>
+                  <dd style={{ margin: 0, color: 'var(--text-dark)' }}>
+                    {activeReservationDetail.reserved_at
+                      ? formatDateTime(activeReservationDetail.reserved_at)
+                      : '—'}
+                  </dd>
+
+                  <dt style={{ color: 'var(--text-light)', fontWeight: 600 }}>Expires At</dt>
+                  <dd style={{ margin: 0, color: 'var(--text-dark)' }}>
+                    {activeReservationDetail.expires_at
+                      ? formatDateTime(activeReservationDetail.expires_at)
+                      : 'No expiry'}
+                  </dd>
+
+                  <dt style={{ color: 'var(--text-light)', fontWeight: 600 }}>Notes</dt>
+                  <dd style={{ margin: 0, color: 'var(--text-dark)', whiteSpace: 'pre-wrap' }}>
+                    {activeReservationDetail.notes?.trim()
+                      ? activeReservationDetail.notes
+                      : 'None'}
+                  </dd>
+                </dl>
               ) : (
                 <div className="tr-empty-message" style={{ marginTop: 0 }}>
                   This lot is marked as reserved, but detailed reservation metadata was not
@@ -1246,6 +1321,28 @@ export default function TreasurerProperties() {
               </button>
             </div>
             <div className="tr-modal-body">
+              <div className="tr-toolbar" style={{ marginBottom: '14px' }}>
+                <div className="tr-search-input-wrapper" style={{ maxWidth: '100%', flex: 1 }}>
+                  <SearchIcon />
+                  <input
+                    type="text"
+                    placeholder="Search sold properties by ID, title no., location, price..."
+                    value={soldSearch}
+                    onChange={(e) => setSoldSearch(e.target.value)}
+                  />
+                  {soldSearch && (
+                    <button
+                      type="button"
+                      className="tr-clear-search"
+                      onClick={() => setSoldSearch('')}
+                      title="Clear search"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div className="tr-table-wrapper">
                 <table className="tr-table">
                   <thead>
@@ -1294,6 +1391,110 @@ export default function TreasurerProperties() {
                 pagination={paginatedSoldProperties}
                 onPageChange={setSoldPropertiesPage}
                 label="sold properties"
+              />
+            </div>
+            <div className="tr-modal-footer">
+              <button type="button" className="tr-btn-outline" onClick={closeModal}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ARCHIVED PROPERTIES MODAL */}
+      {modalType === 'archived_properties' && (
+        <div className="tr-modal-overlay" onClick={closeModal}>
+          <div className="tr-modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="tr-modal-header">
+              <h2 className="tr-modal-title">
+                Archived Properties ({filteredArchivedProperties.length})
+              </h2>
+              <button type="button" className="tr-modal-close" onClick={closeModal}>
+                <CloseIcon />
+              </button>
+            </div>
+            <div className="tr-modal-body">
+              <div className="tr-toolbar" style={{ marginBottom: '14px' }}>
+                <div className="tr-search-input-wrapper" style={{ maxWidth: '100%', flex: 1 }}>
+                  <SearchIcon />
+                  <input
+                    type="text"
+                    placeholder="Search archived properties by ID, title no., location, price..."
+                    value={archivedSearch}
+                    onChange={(e) => setArchivedSearch(e.target.value)}
+                  />
+                  {archivedSearch && (
+                    <button
+                      type="button"
+                      className="tr-clear-search"
+                      onClick={() => setArchivedSearch('')}
+                      title="Clear search"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="tr-table-wrapper">
+                <table className="tr-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Title No.</th>
+                      <th>Location</th>
+                      <th>Area (sqm)</th>
+                      <th>Asking Price</th>
+                      <th>Status</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedArchivedProperties.pageItems.length === 0 ? (
+                      <tr>
+                        <td colSpan="7" style={{ textAlign: 'center' }}>
+                          No archived properties found.
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedArchivedProperties.pageItems.map((prop) => {
+                        const areaVal = prop.area_sqm ?? prop.lot_area;
+                        const priceVal = prop.asking_price ?? prop.price;
+                        return (
+                          <tr key={prop._id}>
+                            <td>PR-{String(prop._id).padStart(4, '0')}</td>
+                            <td style={{ fontWeight: 600 }}>{prop.title_no || '—'}</td>
+                            <td>{prop.location || '—'}</td>
+                            <td>
+                              {areaVal !== undefined && areaVal !== null
+                                ? `${areaVal} sqm`
+                                : '—'}
+                            </td>
+                            <td>{formatPrice(priceVal)}</td>
+                            <td>
+                              <span className="tr-badge sold">archived</span>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="tr-btn-outline"
+                                onClick={() => handleRestoreProperty(prop._id)}
+                              >
+                                Restore
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationBar
+                pagination={paginatedArchivedProperties}
+                onPageChange={setArchivedPropertiesPage}
+                label="archived properties"
               />
             </div>
             <div className="tr-modal-footer">
@@ -1389,13 +1590,13 @@ export default function TreasurerProperties() {
                         >
                           {newPropertyFiles.length} photo file(s) selected
                         </span>
-                        <div className="tr-photo-preview-grid">
+                        <div style={PHOTO_GRID_STYLE}>
                           {newPropertyFiles.map((item) => (
-                            <div key={item.id} className="tr-photo-preview-card">
+                            <div key={item.id} style={PHOTO_CARD_STYLE}>
                               <img
                                 src={item.previewUrl}
                                 alt={item.file.name}
-                                className="tr-photo-preview-thumb"
+                                style={PHOTO_THUMB_STYLE}
                               />
                               <button
                                 type="button"
@@ -1405,7 +1606,16 @@ export default function TreasurerProperties() {
                               >
                                 ×
                               </button>
-                              <div className="tr-photo-preview-name" title={item.file.name}>
+                              <div
+                                style={{
+                                  fontSize: '11px',
+                                  color: 'var(--text-light)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                                title={item.file.name}
+                              >
                                 {item.file.name}
                               </div>
                             </div>
@@ -1493,17 +1703,18 @@ export default function TreasurerProperties() {
                           </button>
                         )}
                       </div>
-                      <div className="tr-existing-photos-grid">
+                      <div style={PHOTO_GRID_STYLE}>
                         {existingPhotos.map((photo, i) => (
-                          <div key={`${photo.url}-${i}`} className="tr-existing-photo-card">
+                          <div key={`${photo.url}-${i}`} style={PHOTO_CARD_STYLE}>
                             <img
                               src={photo.url}
                               alt={photo.caption || `Property photo ${i + 1}`}
-                              className="tr-existing-photo-thumb"
+                              style={PHOTO_THUMB_STYLE}
                             />
                             <button
                               type="button"
-                              className="tr-btn-outline tr-photo-download-btn"
+                              className="tr-btn-outline"
+                              style={{ padding: '4px 6px', fontSize: '11px', justifyContent: 'center' }}
                               disabled={downloadingPhotoIndex === i}
                               onClick={() => handleDownloadPropertyPhoto(photo.url, i)}
                               title={`Download photo ${i + 1}`}
@@ -1546,13 +1757,13 @@ export default function TreasurerProperties() {
                         >
                           {uploadPhotoFiles.length} file(s) ready to upload
                         </span>
-                        <div className="tr-photo-preview-grid">
+                        <div style={PHOTO_GRID_STYLE}>
                           {uploadPhotoFiles.map((item) => (
-                            <div key={item.id} className="tr-photo-preview-card">
+                            <div key={item.id} style={PHOTO_CARD_STYLE}>
                               <img
                                 src={item.previewUrl}
                                 alt={item.file.name}
-                                className="tr-photo-preview-thumb"
+                                style={PHOTO_THUMB_STYLE}
                               />
                               <button
                                 type="button"
@@ -1562,7 +1773,16 @@ export default function TreasurerProperties() {
                               >
                                 ×
                               </button>
-                              <div className="tr-photo-preview-name" title={item.file.name}>
+                              <div
+                                style={{
+                                  fontSize: '11px',
+                                  color: 'var(--text-light)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                                title={item.file.name}
+                              >
                                 {item.file.name}
                               </div>
                             </div>

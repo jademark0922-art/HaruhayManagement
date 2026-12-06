@@ -1,5 +1,5 @@
 // src/pages/treasurer/TreasurerPayments.jsx
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import axiosClient from '../../api/axiosClient';
 import {
   formatPrice,
@@ -13,24 +13,113 @@ import {
 const SearchIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
 );
-const ArchiveIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
-);
-const EyeIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+const RotateCcwIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
 );
 const CloseIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
 );
 
-const MAX_RECEIPT_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const PAGE_SIZE = 20;
 
 const CASHFLOW_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'payment', label: 'Payments In' },
   { id: 'expense', label: 'Expenses Out' },
+  { id: 'reversed', label: 'Reversed' },
 ];
+
+const isReversedPayment = (payment) => {
+  const statusStr = String(
+    payment?.status ?? payment?.payment_status ?? ''
+  ).toLowerCase();
+  return (
+    Boolean(payment?.reversed) ||
+    Boolean(payment?.is_reversed) ||
+    Boolean(payment?.reversal_of) ||
+    Boolean(payment?.reversed_at) ||
+    statusStr === 'reversed' ||
+    statusStr === 'void' ||
+    statusStr === 'voided'
+  );
+};
+
+const isCurrentMonthDate = (rawDate) => {
+  if (!rawDate) return false;
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return false;
+  const now = new Date();
+  return (
+    parsed.getFullYear() === now.getFullYear() &&
+    parsed.getMonth() === now.getMonth()
+  );
+};
+
+const getAccountBalanceValue = (acc) =>
+  Number(acc?.current_balance ?? acc?.balance ?? acc?.amount ?? 0);
+
+const isCashOnHandAccount = (acc) => {
+  const typeStr = String(acc?.account_type ?? acc?.type ?? '').toLowerCase().trim();
+  const nameStr = String(acc?.account_name ?? acc?.name ?? '').toLowerCase().trim();
+
+  if (
+    typeStr === 'cash_on_hand' ||
+    typeStr === 'cash on hand' ||
+    typeStr === 'petty_cash' ||
+    typeStr === 'petty cash'
+  ) {
+    return true;
+  }
+
+  // Never treat bank / e-wallet / transfer / check accounts as cash on hand
+  if (
+    nameStr.includes('bank') ||
+    nameStr.includes('gcash') ||
+    nameStr.includes('maya') ||
+    nameStr.includes('transfer') ||
+    nameStr.includes('check') ||
+    nameStr.includes('savings') ||
+    typeStr.includes('bank') ||
+    typeStr.includes('digital')
+  ) {
+    return false;
+  }
+
+  return (
+    nameStr.includes('cash on hand') ||
+    nameStr.includes('cash-on-hand') ||
+    nameStr.includes('on hand') ||
+    nameStr.includes('petty cash') ||
+    nameStr === 'cash' ||
+    nameStr === 'cash account'
+  );
+};
+
+const resolvePaymentCashBucketLabel = (payment, accountMap) => {
+  const rawAccId = payment?.account_id ?? payment?.ledger_account_id;
+  if (rawAccId != null && accountMap.has(String(rawAccId))) {
+    return isCashOnHandAccount(accountMap.get(String(rawAccId)))
+      ? 'Cash on Hand'
+      : 'Cash in Bank';
+  }
+
+  const methodStr = String(
+    payment?.payment_method ?? payment?.method ?? payment?.account_name ?? ''
+  )
+    .toLowerCase()
+    .trim();
+
+  if (
+    methodStr === 'cash' ||
+    methodStr.includes('cash on hand') ||
+    methodStr.includes('on hand') ||
+    methodStr.includes('petty cash')
+  ) {
+    return 'Cash on Hand';
+  }
+
+  return 'Cash in Bank';
+};
 
 const usePagination = (items, page, setPage, pageSize = PAGE_SIZE) => {
   const totalItems = Array.isArray(items) ? items.length : 0;
@@ -121,55 +210,47 @@ function PaginationBar({ pagination, onPageChange, label = 'entries' }) {
 
 export default function TreasurerPayments() {
   const [payments, setPayments] = useState([]);
-  const [archivedPayments, setArchivedPayments] = useState([]);
   const [expenses, setExpenses] = useState([]);
-  const [archivedExpenses, setArchivedExpenses] = useState([]);
   const [activeSales, setActiveSales] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [ledgerBalances, setLedgerBalances] = useState([]);
   const [staffList, setStaffList] = useState([]);
 
   const [paymentSearch, setPaymentSearch] = useState('');
-  const [paymentCashflowFilter, setPaymentCashflowFilter] = useState('all'); // 'all' | 'payment' | 'expense'
+  const [paymentCashflowFilter, setPaymentCashflowFilter] = useState('all'); // 'all' | 'payment' | 'expense' | 'reversed'
   const [paymentDateSort, setPaymentDateSort] = useState('recent'); // 'recent' | 'oldest'
   const [paymentSaleId, setPaymentSaleId] = useState('');
-  const [selectedSaleBalance, setSelectedSaleBalance] = useState(null);
-  const [loadingSaleBalance, setLoadingSaleBalance] = useState(false);
-  const [paymentReceiptFile, setPaymentReceiptFile] = useState(null);
+
+  const [reverseTarget, setReverseTarget] = useState(null);
+  const [reverseReason, setReverseReason] = useState('');
 
   const [paymentsPage, setPaymentsPage] = useState(1);
-  const [archivedPaymentsPage, setArchivedPaymentsPage] = useState(1);
-  const [archivedExpensesPage, setArchivedExpensesPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modalType, setModalType] = useState(null);
-  // 'payment_create' | 'expense_create' | 'sale_balance' | 'archived_payments' | 'archived_expenses'
+  // 'payment_create' | 'expense_create' | 'reverse_payment'
   const [noticeModal, setNoticeModal] = useState(null);
-  const [confirmModal, setConfirmModal] = useState(null);
-
-  const receiptFileInputRef = useRef(null);
 
   const showNotice = (title, message) => setNoticeModal({ title, message });
-  const askConfirm = (title, message, onConfirm, confirmLabel = 'Confirm') => {
-    setConfirmModal({ title, message, onConfirm, confirmLabel });
-  };
 
   const fetchPaymentsAndExpenses = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [payRes, archPayRes, expRes, archExpRes, salesRes, stRes] = await Promise.all([
+      const [payRes, expRes, salesRes, accRes, balRes, stRes] = await Promise.all([
         axiosClient.get('/payments'),
-        axiosClient.get('/payments/archived').catch(() => ({ data: [] })),
         axiosClient.get('/expenses'),
-        axiosClient.get('/expenses/archived').catch(() => ({ data: [] })),
         axiosClient.get('/sales').catch(() => ({ data: [] })),
+        axiosClient.get('/ledger/accounts').catch(() => ({ data: [] })),
+        axiosClient.get('/ledger/balances').catch(() => ({ data: [] })),
         axiosClient.get('/staff').catch(() => ({ data: [] })),
       ]);
       setPayments(extractList(payRes));
-      setArchivedPayments(extractList(archPayRes));
       setExpenses(extractList(expRes));
-      setArchivedExpenses(extractList(archExpRes));
       setActiveSales(extractList(salesRes));
+      setAccounts(extractList(accRes));
+      setLedgerBalances(extractList(balRes));
       setStaffList(extractList(stRes));
     } catch (err) {
       setError(formatApiError(err, 'Failed to load payments and expenses.'));
@@ -189,190 +270,173 @@ export default function TreasurerPayments() {
   const closeModal = () => {
     setModalType(null);
     setPaymentSaleId('');
-    setSelectedSaleBalance(null);
-    setPaymentReceiptFile(null);
-    if (receiptFileInputRef.current) receiptFileInputRef.current.value = '';
-  };
-
-  const handlePaymentReceiptChange = (e) => {
-    const file = e.target.files?.[0] || null;
-    if (!file) {
-      setPaymentReceiptFile(null);
-      return;
-    }
-    const isAllowedType =
-      file.type.startsWith('image/') || file.type === 'application/pdf';
-    if (!isAllowedType || file.size > MAX_RECEIPT_SIZE_BYTES) {
-      showNotice(
-        'Invalid Receipt File',
-        'Please attach an image or PDF receipt up to 10 MB.'
-      );
-      e.target.value = '';
-      setPaymentReceiptFile(null);
-      return;
-    }
-    setPaymentReceiptFile(file);
-  };
-
-  const fetchSaleBalanceInfo = async (saleId) => {
-    if (!saleId) {
-      setSelectedSaleBalance(null);
-      return;
-    }
-    setLoadingSaleBalance(true);
-    try {
-      const res = await axiosClient.get(`/payments/sale/${saleId}/balance`);
-      const data = res?.data?.data || res?.data || null;
-      setSelectedSaleBalance(data);
-    } catch {
-      setSelectedSaleBalance(null);
-    } finally {
-      setLoadingSaleBalance(false);
-    }
-  };
-
-  const handlePaymentSaleChange = (e) => {
-    const val = e.target.value;
-    setPaymentSaleId(val);
-    fetchSaleBalanceInfo(val);
-  };
-
-  const handleViewSaleBalance = async (saleId) => {
-    setPaymentSaleId(String(saleId));
-    setSelectedSaleBalance(null);
-    setModalType('sale_balance');
-    await fetchSaleBalanceInfo(saleId);
+    setReverseTarget(null);
+    setReverseReason('');
   };
 
   const handleCreatePayment = async (e) => {
     e.preventDefault();
     const form = e.target;
     const rawSaleId = form.sale_id.value;
+    const rawAccountId = form.account_id?.value;
+
     const payload = {
       sale_id: rawSaleId ? parseInt(rawSaleId, 10) : null,
       amount: parseFloat(form.amount.value),
       payment_method: form.payment_method.value,
       reference_no: form.reference_no.value.trim(),
     };
+    if (rawAccountId) {
+      payload.account_id = parseInt(rawAccountId, 10);
+    }
 
     try {
-      let createdPayment = null;
-      if (paymentReceiptFile) {
-        const formData = new FormData();
-        Object.entries(payload).forEach(([k, v]) => {
-          if (v !== null && v !== undefined && v !== '') {
-            formData.append(k, String(v));
-          }
-        });
-        formData.append('receipt', paymentReceiptFile);
-        const res = await axiosClient.post('/payments', formData);
-        createdPayment = res?.data?.data || res?.data?.payment || res?.data || null;
-      } else {
-        const res = await axiosClient.post('/payments', payload);
-        createdPayment = res?.data?.data || res?.data?.payment || res?.data || null;
-      }
-
-      const createdPaymentId =
-        createdPayment?.payment_id ?? createdPayment?.id ?? null;
-      if (paymentReceiptFile && createdPaymentId) {
-        const receiptFormData = new FormData();
-        receiptFormData.append('receipt', paymentReceiptFile);
-        await axiosClient
-          .post(`/payments/${createdPaymentId}/receipt`, receiptFormData)
-          .catch(() => null);
-      }
-
+      await axiosClient.post('/payments', payload);
       closeModal();
       await fetchPaymentsAndExpenses();
-      showNotice(
-        'Payment Recorded',
-        paymentReceiptFile
-          ? 'Payment and receipt attachment have been recorded.'
-          : 'Client payment has been recorded.'
-      );
+      showNotice('Payment Recorded', 'Client payment has been recorded.');
     } catch (err) {
       showNotice('Error Recording Payment', formatApiError(err, 'Unable to record payment.'));
     }
   };
 
-  const handleArchivePayment = (payment) => {
-    const idVal = payment.payment_id ?? payment.id;
-    askConfirm(
-      'Archive Payment',
-      `Are you sure you want to archive Payment PY-${String(idVal).padStart(4, '0')}?`,
-      async () => {
-        try {
-          await axiosClient.put(`/payments/${idVal}/archive`);
-          fetchPaymentsAndExpenses();
-        } catch (err) {
-          showNotice('Archive Failed', formatApiError(err, 'Unable to archive payment.'));
-        }
-      },
-      'Archive'
-    );
+  const openReversePaymentModal = (entry) => {
+    setReverseTarget(entry);
+    setReverseReason('');
+    setModalType('reverse_payment');
   };
 
-  const handleRestorePayment = async (paymentId) => {
+  const handleConfirmReversePayment = async (e) => {
+    e.preventDefault();
+    if (!reverseTarget?.idVal) return;
+    const reason = reverseReason.trim();
+    const paymentId = reverseTarget.idVal;
+    const refCode = reverseTarget.code;
+
     try {
-      await axiosClient.put('/payments/restore', { payment_id: paymentId });
-      fetchPaymentsAndExpenses();
+      await axiosClient
+        .post(`/payments/${paymentId}/reverse`, { reason })
+        .catch(() => axiosClient.post('/payments/reverse', { payment_id: paymentId, reason }));
+      closeModal();
+      await fetchPaymentsAndExpenses();
+      showNotice('Payment Reversed', `Payment ${refCode} has been reversed.`);
     } catch (err) {
-      showNotice('Restore Failed', formatApiError(err, 'Unable to restore payment.'));
+      showNotice('Reverse Failed', formatApiError(err, 'Unable to reverse payment.'));
     }
   };
 
   const handleCreateExpense = async (e) => {
     e.preventDefault();
     const form = e.target;
+    const rawAccountId = form.account_id?.value;
+    const rawStaffId = form.staff_id?.value;
+    const descriptionVal = form.description.value.trim();
+
     const payload = {
-      staff_id: form.staff_id?.value ? parseInt(form.staff_id.value, 10) : null,
       category: form.category.value.trim(),
       amount: parseFloat(form.amount.value),
-      description: form.description.value.trim(),
     };
+    if (rawAccountId) {
+      payload.account_id = parseInt(rawAccountId, 10);
+    }
+    if (rawStaffId) {
+      payload.staff_id = parseInt(rawStaffId, 10);
+    }
+    if (descriptionVal) {
+      payload.description = descriptionVal;
+    }
 
     try {
       await axiosClient.post('/expenses', payload);
       closeModal();
-      fetchPaymentsAndExpenses();
+      await fetchPaymentsAndExpenses();
+      showNotice('Expense Recorded', 'Outgoing expense has been recorded.');
     } catch (err) {
       showNotice('Error Recording Expense', formatApiError(err, 'Unable to record expense.'));
     }
   };
 
-  const handleArchiveExpense = (expense) => {
-    const idVal = expense.expense_id ?? expense.id;
-    askConfirm(
-      'Archive Expense',
-      `Are you sure you want to archive Expense EX-${String(idVal).padStart(4, '0')}?`,
-      async () => {
-        try {
-          await axiosClient.put(`/expenses/${idVal}/archive`);
-          fetchPaymentsAndExpenses();
-        } catch (err) {
-          showNotice('Archive Failed', formatApiError(err, 'Unable to archive expense.'));
-        }
-      },
-      'Archive'
-    );
-  };
-
-  const handleRestoreExpense = async (expenseId) => {
-    try {
-      await axiosClient.put('/expenses/restore', { expense_id: expenseId });
-      fetchPaymentsAndExpenses();
-    } catch (err) {
-      showNotice('Restore Failed', formatApiError(err, 'Unable to restore expense.'));
+  const accountMap = useMemo(() => {
+    const map = new Map();
+    for (const acc of accounts) {
+      const key = acc?.id ?? acc?.account_id;
+      if (key != null) map.set(String(key), acc);
     }
-  };
+    for (const bal of ledgerBalances) {
+      const key = bal?.id ?? bal?.account_id;
+      if (key != null) {
+        const existing = map.get(String(key));
+        map.set(String(key), existing ? { ...existing, ...bal } : bal);
+      }
+    }
+    return map;
+  }, [accounts, ledgerBalances]);
+
+  const liquidityTotals = useMemo(() => {
+    const baseRows = ledgerBalances.length > 0 ? ledgerBalances : accounts;
+
+    let cashOnHand = 0;
+    let cashInBank = 0;
+    let cashInBankCount = 0;
+
+    for (const row of baseRows) {
+      const key = row?.id ?? row?.account_id;
+      const matchedAccount = key != null ? accountMap.get(String(key)) : null;
+      const mergedAcc = matchedAccount ? { ...matchedAccount, ...row } : row;
+
+      const amount = getAccountBalanceValue(mergedAcc);
+      if (isCashOnHandAccount(mergedAcc)) {
+        cashOnHand += amount;
+      } else {
+        cashInBank += amount;
+        cashInBankCount += 1;
+      }
+    }
+
+    return {
+      cashOnHand,
+      cashInBank,
+      cashInBankCount,
+    };
+  }, [ledgerBalances, accounts, accountMap]);
+
+  const monthlyTotals = useMemo(() => {
+    const monthlyPayments = payments.reduce((sum, p) => {
+      if (isReversedPayment(p)) return sum;
+      const dateRaw = p.payment_date ?? p.created_at ?? p.date;
+      if (!isCurrentMonthDate(dateRaw)) return sum;
+      return sum + (Number(p.amount) || 0);
+    }, 0);
+
+    const monthlyExpenses = expenses.reduce((sum, ex) => {
+      const dateRaw = ex.expense_date ?? ex.created_at ?? ex.date;
+      if (!isCurrentMonthDate(dateRaw)) return sum;
+      return sum + (Number(ex.amount) || 0);
+    }, 0);
+
+    const monthLabel = new Date().toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    });
+
+    return {
+      monthLabel,
+      totalPayments: monthlyPayments,
+      totalExpenses: monthlyExpenses,
+    };
+  }, [payments, expenses]);
 
   const combinedCashflowEntries = useMemo(() => {
     const paymentEntries = payments.map((p) => {
       const idVal = p.payment_id ?? p.id;
       const dateRaw = p.payment_date ?? p.created_at ?? p.date;
+      const reversed = isReversedPayment(p);
+      const cashBucketLabel = resolvePaymentCashBucketLabel(p, accountMap);
       return {
         uid: `payment-${idVal}`,
         recordType: 'payment',
+        isReversed: reversed,
+        statusLabel: reversed ? 'Reversed' : 'Payment',
         idVal,
         code: `PY-${String(idVal).padStart(4, '0')}`,
         saleId: p.sale_id || null,
@@ -380,8 +444,8 @@ export default function TreasurerPayments() {
         clientName: p.client_name || '—',
         titleNo: p.property_title || p.title_no || '—',
         partyLabel: p.client_name || '—',
-        detailsLabel: p.payment_method || 'Payment',
-        referenceLabel: p.reference_no || '—',
+        detailsLabel: cashBucketLabel,
+        referenceLabel: p.reference_no || p.reversal_reason || '—',
         dateRaw,
         dateLabel: formatDate(dateRaw),
         timestamp: getPaymentTimestamp(p),
@@ -397,6 +461,8 @@ export default function TreasurerPayments() {
       return {
         uid: `expense-${idVal}`,
         recordType: 'expense',
+        isReversed: false,
+        statusLabel: 'Expense',
         idVal,
         code: `EX-${String(idVal).padStart(4, '0')}`,
         saleId: null,
@@ -415,13 +481,16 @@ export default function TreasurerPayments() {
     });
 
     return [...paymentEntries, ...expenseEntries];
-  }, [payments, expenses]);
+  }, [payments, expenses, accountMap]);
 
   const cashflowCounts = useMemo(
     () => ({
       all: combinedCashflowEntries.length,
-      payment: combinedCashflowEntries.filter((e) => e.recordType === 'payment').length,
+      payment: combinedCashflowEntries.filter(
+        (e) => e.recordType === 'payment' && !e.isReversed
+      ).length,
       expense: combinedCashflowEntries.filter((e) => e.recordType === 'expense').length,
+      reversed: combinedCashflowEntries.filter((e) => e.isReversed).length,
     }),
     [combinedCashflowEntries]
   );
@@ -432,7 +501,16 @@ export default function TreasurerPayments() {
 
     return combinedCashflowEntries
       .filter((entry) => {
-        if (paymentCashflowFilter !== 'all' && entry.recordType !== paymentCashflowFilter) {
+        if (paymentCashflowFilter === 'reversed' && !entry.isReversed) {
+          return false;
+        }
+        if (
+          paymentCashflowFilter === 'payment' &&
+          (entry.recordType !== 'payment' || entry.isReversed)
+        ) {
+          return false;
+        }
+        if (paymentCashflowFilter === 'expense' && entry.recordType !== 'expense') {
           return false;
         }
         if (!q) return true;
@@ -446,6 +524,7 @@ export default function TreasurerPayments() {
           entry.partyLabel.toLowerCase().includes(q) ||
           entry.detailsLabel.toLowerCase().includes(q) ||
           entry.referenceLabel.toLowerCase().includes(q) ||
+          entry.statusLabel.toLowerCase().includes(q) ||
           entry.dateLabel.toLowerCase().includes(q) ||
           String(entry.amount).toLowerCase().includes(q)
         );
@@ -465,23 +544,112 @@ export default function TreasurerPayments() {
     paymentsPage,
     setPaymentsPage
   );
-  const paginatedArchivedPayments = usePagination(
-    archivedPayments,
-    archivedPaymentsPage,
-    setArchivedPaymentsPage
-  );
-  const paginatedArchivedExpenses = usePagination(
-    archivedExpenses,
-    archivedExpensesPage,
-    setArchivedExpensesPage
-  );
 
   return (
     <div>
+      <style>{`
+        .tr-monthly-cards {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 16px;
+          margin-bottom: 20px;
+        }
+        .tr-monthly-card {
+          background: var(--card-bg, #ffffff);
+          border: 1px solid #e5e7eb;
+          border-radius: 12px;
+          padding: 18px 20px;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+        .tr-monthly-card-label {
+          font-size: 12px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+          color: var(--text-light, #6b7280);
+        }
+        .tr-monthly-card-value {
+          font-size: 24px;
+          font-weight: 800;
+          line-height: 1.2;
+          color: #103b26;
+        }
+        .tr-monthly-card-sub {
+          font-size: 12px;
+          color: var(--text-light, #6b7280);
+        }
+        .tr-badge.reversed {
+          background: #fee2e2;
+          color: #b91c1c;
+        }
+        .tr-btn-warn {
+          background: #fef3c7;
+          color: #92400e;
+          border: 1px solid #fcd34d;
+          padding: 6px 12px;
+          border-radius: 6px;
+          font-weight: 600;
+          cursor: pointer;
+          font-family: inherit;
+          font-size: 13px;
+          transition: background 0.2s;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .tr-btn-warn:hover {
+          background: #fde68a;
+        }
+      `}</style>
+
       <header className="tr-header">
         <div className="tr-subtitle">Cashflow &amp; Ledgers</div>
         <h1 className="tr-title">Payments &amp; Expenses</h1>
       </header>
+
+      {/* SUMMARY & BALANCE CARDS ABOVE MAIN SECTION */}
+      <div className="tr-monthly-cards">
+        <div className="tr-monthly-card">
+          <span className="tr-monthly-card-label">Cash on Hand</span>
+          <span className="tr-monthly-card-value tr-amount-in">
+            {formatPrice(liquidityTotals.cashOnHand)}
+          </span>
+          <span className="tr-monthly-card-sub">
+            1 account · Physical cash
+          </span>
+        </div>
+        <div className="tr-monthly-card">
+          <span className="tr-monthly-card-label">Cash in Bank</span>
+          <span className="tr-monthly-card-value">
+            {formatPrice(liquidityTotals.cashInBank)}
+          </span>
+          <span className="tr-monthly-card-sub">
+            {liquidityTotals.cashInBankCount}{' '}
+            {liquidityTotals.cashInBankCount === 1 ? 'account' : 'accounts'} · Bank &amp; digital
+          </span>
+        </div>
+        <div className="tr-monthly-card">
+          <span className="tr-monthly-card-label">Monthly Total Payments</span>
+          <span className="tr-monthly-card-value tr-amount-in">
+            {formatPrice(monthlyTotals.totalPayments)}
+          </span>
+          <span className="tr-monthly-card-sub">
+            {monthlyTotals.monthLabel} · Excludes reversed payments
+          </span>
+        </div>
+        <div className="tr-monthly-card">
+          <span className="tr-monthly-card-label">Monthly Total Expenses</span>
+          <span className="tr-monthly-card-value tr-amount-out">
+            {formatPrice(monthlyTotals.totalExpenses)}
+          </span>
+          <span className="tr-monthly-card-sub">
+            {monthlyTotals.monthLabel} · Recorded expenses
+          </span>
+        </div>
+      </div>
 
       <div className="tr-panel-card">
         {error && (
@@ -498,8 +666,6 @@ export default function TreasurerPayments() {
               className="tr-btn-primary"
               onClick={() => {
                 setPaymentSaleId('');
-                setSelectedSaleBalance(null);
-                setPaymentReceiptFile(null);
                 setModalType('payment_create');
               }}
             >
@@ -521,7 +687,7 @@ export default function TreasurerPayments() {
               <SearchIcon />
               <input
                 type="text"
-                placeholder="Search ID, sale, client, category, ref..."
+                placeholder="Search ID, sale, client, category, status, ref..."
                 value={paymentSearch}
                 onChange={(e) => setPaymentSearch(e.target.value)}
               />
@@ -539,7 +705,7 @@ export default function TreasurerPayments() {
 
             <div className="tr-control-group">
               <label className="tr-control-label" htmlFor="tr-cashflow-filter">
-                Type
+                Status / Type
               </label>
               <select
                 id="tr-cashflow-filter"
@@ -571,30 +737,6 @@ export default function TreasurerPayments() {
                 <option value="oldest">Oldest First</option>
               </select>
             </div>
-
-            <button
-              type="button"
-              className="tr-btn-outline with-icon"
-              onClick={() => {
-                setArchivedPaymentsPage(1);
-                setModalType('archived_payments');
-              }}
-            >
-              <ArchiveIcon />
-              <span>Archived Payments ({archivedPayments.length})</span>
-            </button>
-
-            <button
-              type="button"
-              className="tr-btn-outline with-icon"
-              onClick={() => {
-                setArchivedExpensesPage(1);
-                setModalType('archived_expenses');
-              }}
-            >
-              <ArchiveIcon />
-              <span>Archived Expenses ({archivedExpenses.length})</span>
-            </button>
           </div>
         </div>
 
@@ -603,7 +745,7 @@ export default function TreasurerPayments() {
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Type</th>
+                <th>Status / Type</th>
                 <th>Sale / Client</th>
                 <th>Method / Category</th>
                 <th>Ref / Description</th>
@@ -628,12 +770,17 @@ export default function TreasurerPayments() {
               ) : (
                 paginatedCashflow.pageItems.map((entry) => {
                   const isPayment = entry.recordType === 'payment';
+                  const badgeClass = entry.isReversed
+                    ? 'reversed'
+                    : isPayment
+                      ? 'payment'
+                      : 'expense';
                   return (
                     <tr key={entry.uid}>
                       <td>{entry.code}</td>
                       <td>
-                        <span className={`tr-badge ${isPayment ? 'payment' : 'expense'}`}>
-                          {isPayment ? 'Payment' : 'Expense'}
+                        <span className={`tr-badge ${badgeClass}`}>
+                          {entry.statusLabel}
                         </span>
                       </td>
                       <td>
@@ -662,37 +809,34 @@ export default function TreasurerPayments() {
                       <td>{isPayment ? entry.detailsLabel : entry.partyLabel}</td>
                       <td>{entry.referenceLabel}</td>
                       <td>{entry.dateLabel}</td>
-                      <td className={isPayment ? 'tr-amount-in' : 'tr-amount-out'}>
+                      <td
+                        className={
+                          entry.isReversed
+                            ? 'tr-amount-out'
+                            : isPayment
+                              ? 'tr-amount-in'
+                              : 'tr-amount-out'
+                        }
+                      >
                         {isPayment ? '+' : '-'}
                         {formatPrice(entry.amount)}
                       </td>
                       <td>
-                        <div className="tr-btn-group">
-                          {isPayment && entry.saleId && (
-                            <button
-                              type="button"
-                              className="tr-btn-outline"
-                              onClick={() => handleViewSaleBalance(entry.saleId)}
-                              title="View Sale Balance"
-                            >
-                              <EyeIcon />
-                              <span>Balance</span>
-                            </button>
-                          )}
+                        {isPayment && !entry.isReversed ? (
                           <button
                             type="button"
-                            className="tr-btn-danger"
-                            onClick={() =>
-                              isPayment
-                                ? handleArchivePayment(entry.raw)
-                                : handleArchiveExpense(entry.raw)
-                            }
-                            title={isPayment ? 'Archive Payment' : 'Archive Expense'}
+                            className="tr-btn-warn"
+                            onClick={() => openReversePaymentModal(entry)}
+                            title="Reverse Payment"
                           >
-                            <ArchiveIcon />
-                            <span>Archive</span>
+                            <RotateCcwIcon />
+                            <span>Reverse</span>
                           </button>
-                        </div>
+                        ) : (
+                          <span style={{ color: 'var(--text-light)', fontSize: '12px' }}>
+                            —
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -729,7 +873,7 @@ export default function TreasurerPayments() {
                     className="tr-form-select"
                     required
                     value={paymentSaleId}
-                    onChange={handlePaymentSaleChange}
+                    onChange={(e) => setPaymentSaleId(e.target.value)}
                   >
                     <option value="">Select Sale...</option>
                     {activeSales.map((s) => {
@@ -743,41 +887,6 @@ export default function TreasurerPayments() {
                     })}
                   </select>
                 </div>
-
-                {paymentSaleId && (
-                  <div className="tr-info-callout">
-                    {loadingSaleBalance ? (
-                      <span>Checking remaining sale balance...</span>
-                    ) : selectedSaleBalance ? (
-                      <span>
-                        Sale Price:{' '}
-                        <strong>
-                          {formatPrice(
-                            selectedSaleBalance.sale_price ??
-                              selectedSaleBalance.total_price ??
-                              0
-                          )}
-                        </strong>{' '}
-                        · Paid:{' '}
-                        <strong>
-                          {formatPrice(
-                            selectedSaleBalance.total_paid ?? selectedSaleBalance.paid ?? 0
-                          )}
-                        </strong>{' '}
-                        · Remaining:{' '}
-                        <strong>
-                          {formatPrice(
-                            selectedSaleBalance.remaining_balance ??
-                              selectedSaleBalance.balance ??
-                              0
-                          )}
-                        </strong>
-                      </span>
-                    ) : (
-                      <span>Select a sale to record payment.</span>
-                    )}
-                  </div>
-                )}
 
                 <div className="tr-form-two-col">
                   <div className="tr-form-group">
@@ -793,6 +902,27 @@ export default function TreasurerPayments() {
                     />
                   </div>
                   <div className="tr-form-group">
+                    <label className="tr-form-label">Account</label>
+                    <select
+                      name="account_id"
+                      className="tr-form-select"
+                      required={accounts.length > 0}
+                    >
+                      <option value="">Select Account...</option>
+                      {accounts.map((acc) => {
+                        const accId = acc.id ?? acc.account_id;
+                        return (
+                          <option key={accId} value={accId}>
+                            {acc.account_name || acc.name || `Account #${accId}`}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="tr-form-two-col">
+                  <div className="tr-form-group">
                     <label className="tr-form-label">Payment Method</label>
                     <select name="payment_method" className="tr-form-select" required>
                       <option value="Cash">Cash</option>
@@ -801,32 +931,15 @@ export default function TreasurerPayments() {
                       <option value="GCash">GCash</option>
                     </select>
                   </div>
-                </div>
-
-                <div className="tr-form-group">
-                  <label className="tr-form-label">Reference No. / OR No.</label>
-                  <input
-                    type="text"
-                    name="reference_no"
-                    className="tr-form-input"
-                    placeholder="e.g. OR-00981"
-                  />
-                </div>
-
-                <div className="tr-form-group">
-                  <label className="tr-form-label">Receipt Attachment (Optional)</label>
-                  <input
-                    ref={receiptFileInputRef}
-                    type="file"
-                    accept="image/*,application/pdf"
-                    className="tr-form-input"
-                    onChange={handlePaymentReceiptChange}
-                  />
-                  <span className="tr-form-hint">
-                    {paymentReceiptFile
-                      ? `Selected: ${paymentReceiptFile.name}`
-                      : 'Image or PDF up to 10 MB.'}
-                  </span>
+                  <div className="tr-form-group">
+                    <label className="tr-form-label">Reference No. / OR No.</label>
+                    <input
+                      type="text"
+                      name="reference_no"
+                      className="tr-form-input"
+                      placeholder="e.g. OR-00981"
+                    />
+                  </div>
                 </div>
               </div>
               <div className="tr-modal-footer">
@@ -835,6 +948,50 @@ export default function TreasurerPayments() {
                 </button>
                 <button type="submit" className="tr-btn-primary">
                   Save Payment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* REVERSE PAYMENT MODAL */}
+      {modalType === 'reverse_payment' && reverseTarget && (
+        <div className="tr-modal-overlay" onClick={closeModal}>
+          <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
+            <div className="tr-modal-header">
+              <h2 className="tr-modal-title">Reverse Payment ({reverseTarget.code})</h2>
+              <button type="button" className="tr-modal-close" onClick={closeModal}>
+                <CloseIcon />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmReversePayment}>
+              <div className="tr-modal-body">
+                <p style={{ marginTop: 0, fontSize: '14px' }}>
+                  Reverse <strong>{formatPrice(reverseTarget.amount)}</strong> for{' '}
+                  <strong>
+                    {reverseTarget.saleCode} · {reverseTarget.clientName}
+                  </strong>
+                  ?
+                </p>
+                <div className="tr-form-group">
+                  <label className="tr-form-label">Reason for Reversal</label>
+                  <input
+                    type="text"
+                    required
+                    className="tr-form-input"
+                    placeholder="e.g. Bounced check / duplicate entry"
+                    value={reverseReason}
+                    onChange={(e) => setReverseReason(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="tr-modal-footer">
+                <button type="button" className="tr-btn-outline" onClick={closeModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="tr-btn-danger">
+                  Confirm Reversal
                 </button>
               </div>
             </form>
@@ -862,7 +1019,7 @@ export default function TreasurerPayments() {
                       name="category"
                       required
                       className="tr-form-input"
-                      placeholder="e.g. Office Supplies, Documentation, Fuel"
+                      placeholder="e.g. operational, salary, commission"
                     />
                   </div>
                   <div className="tr-form-group">
@@ -878,16 +1035,39 @@ export default function TreasurerPayments() {
                     />
                   </div>
                 </div>
-                <div className="tr-form-group">
-                  <label className="tr-form-label">Recorded By / Staff</label>
-                  <select name="staff_id" className="tr-form-select">
-                    <option value="">-- Select Staff (Optional) --</option>
-                    {staffList.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.full_name || s.name}
-                      </option>
-                    ))}
-                  </select>
+                <div className="tr-form-two-col">
+                  <div className="tr-form-group">
+                    <label className="tr-form-label">Account</label>
+                    <select
+                      name="account_id"
+                      className="tr-form-select"
+                      required={accounts.length > 0}
+                    >
+                      <option value="">Select Account...</option>
+                      {accounts.map((acc) => {
+                        const accId = acc.id ?? acc.account_id;
+                        return (
+                          <option key={accId} value={accId}>
+                            {acc.account_name || acc.name || `Account #${accId}`}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                  <div className="tr-form-group">
+                    <label className="tr-form-label">Recorded By / Staff</label>
+                    <select name="staff_id" className="tr-form-select">
+                      <option value="">-- Select Staff (Optional) --</option>
+                      {staffList.map((s) => {
+                        const sId = s.id ?? s.staff_id;
+                        return (
+                          <option key={sId} value={sId}>
+                            {s.full_name || s.name}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
                 </div>
                 <div className="tr-form-group">
                   <label className="tr-form-label">Description</label>
@@ -907,266 +1087,6 @@ export default function TreasurerPayments() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* SALE BALANCE MODAL */}
-      {modalType === 'sale_balance' && (
-        <div className="tr-modal-overlay" onClick={closeModal}>
-          <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
-            <div className="tr-modal-header">
-              <h2 className="tr-modal-title">
-                Sale Balance — SL-{String(paymentSaleId).padStart(4, '0')}
-              </h2>
-              <button type="button" className="tr-modal-close" onClick={closeModal}>
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="tr-modal-body">
-              {loadingSaleBalance ? (
-                <div className="tr-empty-message" style={{ marginTop: 0 }}>
-                  Loading sale balance...
-                </div>
-              ) : selectedSaleBalance ? (
-                <div className="tr-balance-grid">
-                  <div className="tr-balance-item">
-                    <div className="tr-balance-label">Sale Price</div>
-                    <div className="tr-balance-val">
-                      {formatPrice(
-                        selectedSaleBalance.sale_price ??
-                          selectedSaleBalance.total_price ??
-                          0
-                      )}
-                    </div>
-                  </div>
-                  <div className="tr-balance-item">
-                    <div className="tr-balance-label">Total Paid</div>
-                    <div className="tr-balance-val tr-amount-in">
-                      {formatPrice(
-                        selectedSaleBalance.total_paid ?? selectedSaleBalance.paid ?? 0
-                      )}
-                    </div>
-                  </div>
-                  <div className="tr-balance-item" style={{ gridColumn: '1 / -1' }}>
-                    <div className="tr-balance-label">Remaining Balance</div>
-                    <div className="tr-balance-val tr-amount-out">
-                      {formatPrice(
-                        selectedSaleBalance.remaining_balance ??
-                          selectedSaleBalance.balance ??
-                          0
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="tr-empty-message" style={{ marginTop: 0 }}>
-                  Balance details unavailable for this sale.
-                </div>
-              )}
-            </div>
-            <div className="tr-modal-footer">
-              <button type="button" className="tr-btn-outline" onClick={closeModal}>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ARCHIVED PAYMENTS MODAL */}
-      {modalType === 'archived_payments' && (
-        <div className="tr-modal-overlay" onClick={closeModal}>
-          <div className="tr-modal wide" onClick={(e) => e.stopPropagation()}>
-            <div className="tr-modal-header">
-              <h2 className="tr-modal-title">Archived Payments ({archivedPayments.length})</h2>
-              <button type="button" className="tr-modal-close" onClick={closeModal}>
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="tr-modal-body">
-              <div className="tr-table-wrapper">
-                <table className="tr-table">
-                  <thead>
-                    <tr>
-                      <th>Payment ID</th>
-                      <th>Sale ID</th>
-                      <th>Client</th>
-                      <th>Method</th>
-                      <th>Reference No.</th>
-                      <th>Date</th>
-                      <th>Amount</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paginatedArchivedPayments.pageItems.length === 0 ? (
-                      <tr>
-                        <td colSpan="8" style={{ textAlign: 'center' }}>
-                          No archived payments found.
-                        </td>
-                      </tr>
-                    ) : (
-                      paginatedArchivedPayments.pageItems.map((p) => {
-                        const pId = p.payment_id ?? p.id;
-                        return (
-                          <tr key={pId}>
-                            <td>PY-{String(pId).padStart(4, '0')}</td>
-                            <td>
-                              {p.sale_id
-                                ? `SL-${String(p.sale_id).padStart(4, '0')}`
-                                : '—'}
-                            </td>
-                            <td style={{ fontWeight: 600 }}>{p.client_name || '—'}</td>
-                            <td>{p.payment_method || '—'}</td>
-                            <td>{p.reference_no || '—'}</td>
-                            <td>
-                              {formatDate(p.payment_date ?? p.created_at ?? p.date)}
-                            </td>
-                            <td className="tr-amount-in">{formatPrice(p.amount)}</td>
-                            <td>
-                              <button
-                                type="button"
-                                className="tr-btn-outline"
-                                onClick={() => handleRestorePayment(pId)}
-                              >
-                                Restore
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              <PaginationBar
-                pagination={paginatedArchivedPayments}
-                onPageChange={setArchivedPaymentsPage}
-                label="archived payments"
-              />
-            </div>
-            <div className="tr-modal-footer">
-              <button type="button" className="tr-btn-outline" onClick={closeModal}>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ARCHIVED EXPENSES MODAL */}
-      {modalType === 'archived_expenses' && (
-        <div className="tr-modal-overlay" onClick={closeModal}>
-          <div className="tr-modal wide" onClick={(e) => e.stopPropagation()}>
-            <div className="tr-modal-header">
-              <h2 className="tr-modal-title">Archived Expenses ({archivedExpenses.length})</h2>
-              <button type="button" className="tr-modal-close" onClick={closeModal}>
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="tr-modal-body">
-              <div className="tr-table-wrapper">
-                <table className="tr-table">
-                  <thead>
-                    <tr>
-                      <th>Expense ID</th>
-                      <th>Category</th>
-                      <th>Description</th>
-                      <th>Staff</th>
-                      <th>Date</th>
-                      <th>Amount</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paginatedArchivedExpenses.pageItems.length === 0 ? (
-                      <tr>
-                        <td colSpan="7" style={{ textAlign: 'center' }}>
-                          No archived expenses found.
-                        </td>
-                      </tr>
-                    ) : (
-                      paginatedArchivedExpenses.pageItems.map((ex) => {
-                        const exId = ex.expense_id ?? ex.id;
-                        return (
-                          <tr key={exId}>
-                            <td>EX-{String(exId).padStart(4, '0')}</td>
-                            <td style={{ fontWeight: 600 }}>{ex.category || '—'}</td>
-                            <td>{ex.description || '—'}</td>
-                            <td>{ex.staff_name || ex.recorded_by || '—'}</td>
-                            <td>
-                              {formatDate(ex.expense_date ?? ex.created_at ?? ex.date)}
-                            </td>
-                            <td className="tr-amount-out">{formatPrice(ex.amount)}</td>
-                            <td>
-                              <button
-                                type="button"
-                                className="tr-btn-outline"
-                                onClick={() => handleRestoreExpense(exId)}
-                              >
-                                Restore
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              <PaginationBar
-                pagination={paginatedArchivedExpenses}
-                onPageChange={setArchivedExpensesPage}
-                label="archived expenses"
-              />
-            </div>
-            <div className="tr-modal-footer">
-              <button type="button" className="tr-btn-outline" onClick={closeModal}>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* CONFIRMATION MODAL */}
-      {confirmModal && (
-        <div className="tr-modal-overlay top-layer" onClick={() => setConfirmModal(null)}>
-          <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
-            <div className="tr-modal-header">
-              <h2 className="tr-modal-title">{confirmModal.title}</h2>
-              <button
-                type="button"
-                className="tr-modal-close"
-                onClick={() => setConfirmModal(null)}
-              >
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="tr-modal-body">
-              <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.5 }}>{confirmModal.message}</p>
-            </div>
-            <div className="tr-modal-footer">
-              <button
-                type="button"
-                className="tr-btn-outline"
-                onClick={() => setConfirmModal(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="tr-btn-danger"
-                onClick={async () => {
-                  const action = confirmModal.onConfirm;
-                  setConfirmModal(null);
-                  await action();
-                }}
-              >
-                {confirmModal.confirmLabel || 'Confirm'}
-              </button>
-            </div>
           </div>
         </div>
       )}
