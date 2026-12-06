@@ -19,6 +19,7 @@ Table "app"."properties" {
 
   Indexes {
     status [type: btree, name: "idx_properties_status"]
+    (location, block_no, lot_no) [unique, name: "uq_properties_block_lot"]
   }
   Note: 'Stores all land and property listings for Haruhay Realty.'
 }
@@ -43,6 +44,13 @@ Table "app"."agents" {
   "contact_no" text [note: 'Agent phone number']
   "address" text [note: 'Agent residential or office address']
   "is_archived" bool [not null, note: 'Soft delete flag. If true, hidden from active lists']
+  "password_hash" text [note: 'Bcrypt password hash for agent login (never returned by API)']
+  "status" text [not null, default: 'approved', note: 'Approval status: pending, approved, or rejected']
+  "approved_at" timestamptz [note: 'Timestamp when the agent was approved by Admin']
+
+  Indexes {
+    contact_no [unique, name: "uq_agents_contact"]
+  }
   Note: 'Stores information about the real estate agents.'
 }
 
@@ -180,6 +188,27 @@ Table "app"."documents" {
   Note: 'Tracks the legal checklist and location of physical documents.'
 }
 
+Table "app"."reservations" {
+  "id" int8 [pk, not null, increment, note: 'Unique identifier for the reservation']
+  "property_id" int8 [not null, note: 'Links to the reserved property']
+  "client_id" int8 [not null, note: 'Links to the client holding the reservation']
+  "agent_id" int8 [note: 'Optional agent associated with the reservation']
+  "status" text [not null, default: 'active', note: 'active, cancelled, expired, or converted']
+  "reserved_by_role" text [not null, note: 'Role of the user who created the reservation']
+  "reserved_at" timestamptz [not null, note: 'Timestamp when the reservation was created']
+  "expires_at" timestamptz [note: 'Optional expiration timestamp for the reservation']
+  "notes" text [note: 'Optional notes about the reservation']
+  "cancelled_at" timestamptz [note: 'Timestamp when the reservation was cancelled']
+  "cancelled_by_role" text [note: 'Role of the user who cancelled the reservation']
+  "converted_sale_id" int8 [note: 'Links to the sale created when this reservation was converted']
+
+  Indexes {
+    property_id [unique, name: "uq_reservation_one_active"]
+    client_id [type: btree, name: "ix_reservations_client"]
+  }
+  Note: 'Tracks property reservations (at most one active reservation per property).'
+}
+
 Table "app"."blacklisted_tokens" {
   "id" int8 [pk, not null, increment, note: 'Unique identifier for the blacklist entry']
   "token" text [unique, not null, note: 'The invalidated JWT string']
@@ -218,6 +247,10 @@ Ref: app.payments.reversal_of - app.payments.id
 Ref: app.payments.sale_id > app.sales.id
 Ref: app.payments.schedule_id > app.payment_schedules.id
 Ref: app.property_photos.property_id > app.properties.id
+Ref: app.reservations.agent_id > app.agents.id
+Ref: app.reservations.client_id > app.clients.id
+Ref: app.reservations.converted_sale_id > app.sales.id
+Ref: app.reservations.property_id > app.properties.id
 Ref: app.sales.agent_id > app.agents.id
 Ref: app.sales.client_id > app.clients.id
 Ref: app.sales.property_id > app.properties.id
