@@ -52,9 +52,30 @@ exports.createSale = async (req, res) => {
     }
 };
 
-// 1. Get ONLY ACTIVE sales (is_archived = FALSE)
+// 1. Get ONLY ACTIVE sales (is_archived = FALSE); scoped by req.agentId when req.role === 'agent'
 exports.getSales = async (req, res) => {
     try {
+        if (req.role === 'agent') {
+            const agentId = parsePositiveInt(req.agentId);
+            if (!agentId) {
+                return res.status(403).json({ error: 'Agent access only.' });
+            }
+
+            const query = `
+                SELECT s.id, s.property_id, s.client_id, s.agent_id, s.sale_price, s.sale_date, s.created_at,
+                       c.full_name AS client_name, p.title_no, p.area_sqm,
+                       a.name AS agent_name
+                FROM app.sales s
+                JOIN app.clients c ON s.client_id = c.id
+                JOIN app.properties p ON s.property_id = p.id
+                LEFT JOIN app.agents a ON a.id = s.agent_id
+                WHERE s.is_archived = FALSE
+                  AND s.agent_id = $1
+            `;
+            const result = await executeSecureQuery(req.role, query, [agentId], agentId);
+            return res.json(result.rows);
+        }
+
         const query = `
             SELECT s.*, c.full_name as client_name, p.title_no,
                    a.name AS agent_name, st.full_name AS staff_name

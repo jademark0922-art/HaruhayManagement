@@ -1,5 +1,5 @@
 // src/contexts/AuthContext.jsx
-import { createContext, useState, useCallback } from 'react';
+import { createContext, useState, useCallback, useMemo } from 'react';
 import * as authService from '../api/authService';
 
 export const AuthContext = createContext(null);
@@ -97,7 +97,6 @@ export function AuthProvider({ children }) {
   }, [persistSession]);
 
   const signUpAgent = useCallback(async (payload) => {
-    // Does not persist a session token: new signups await admin approval (201).
     if (typeof authService.signupAgent === 'function') {
       return authService.signupAgent(payload);
     }
@@ -119,16 +118,25 @@ export function AuthProvider({ children }) {
     setAgentName(null);
   }, []);
 
-  const value = {
-    token,
-    role,
-    agentName,
-    isAuthenticated: Boolean(token),
-    signIn,
-    signInAgent,
-    signUpAgent,
-    signOut,
-  };
+  const user = useMemo(
+    () => (agentName ? { name: agentName, role } : role ? { role } : null),
+    [agentName, role]
+  );
+
+  const value = useMemo(
+    () => ({
+      token,
+      role,
+      agentName,
+      user,
+      isAuthenticated: Boolean(token),
+      signIn,
+      signInAgent,
+      signUpAgent,
+      signOut,
+    }),
+    [token, role, agentName, user, signIn, signInAgent, signUpAgent, signOut]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

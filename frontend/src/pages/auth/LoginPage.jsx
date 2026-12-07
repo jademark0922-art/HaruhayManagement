@@ -4,20 +4,16 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLE_HOME } from '../../utils/constants';
 
-
 // Update these paths to match your actual relative path from LoginPage.jsx to frontend/src/assets/images/
 import defaultBgImg from '../../assets/images/Bg.jpg';
 import defaultLogoImg from '../../assets/images/Logo.png';
 
-
 const CONTACT_HINT = '11 digits, e.g. 09XXXXXXXXX';
-
 
 /** Keep only digits so "+63 917 123 4567" and "0917-123-4567" both validate. */
 function digitsOnly(value) {
   return String(value ?? '').replace(/\D/g, '');
 }
-
 
 /** Measure UTF-8 byte length to match backend `Buffer.byteLength(password) > 72`. */
 function utf8ByteLength(value) {
@@ -26,7 +22,6 @@ function utf8ByteLength(value) {
   }
   return unescape(encodeURIComponent(value)).length;
 }
-
 
 /**
  * The backend only accepts a single `name` string (2–100 chars), so the
@@ -40,7 +35,6 @@ function composeFullName({ firstName, lastName }) {
     .replace(/\s+/g, ' ')
     .trim();
 }
-
 
 function LockIcon() {
   return (
@@ -61,7 +55,6 @@ function LockIcon() {
   );
 }
 
-
 function UserIcon() {
   return (
     <svg
@@ -80,7 +73,6 @@ function UserIcon() {
     </svg>
   );
 }
-
 
 function MapPinIcon() {
   return (
@@ -101,7 +93,6 @@ function MapPinIcon() {
   );
 }
 
-
 function PhoneIcon() {
   return (
     <svg
@@ -119,7 +110,6 @@ function PhoneIcon() {
     </svg>
   );
 }
-
 
 /** Keyed per state so the icon re-mounts and plays a small "pop" on toggle. */
 function EyeToggleIcon({ visible }) {
@@ -144,7 +134,6 @@ function EyeToggleIcon({ visible }) {
     );
   }
 
-
   return (
     <svg
       key="eye-closed"
@@ -167,11 +156,9 @@ function EyeToggleIcon({ visible }) {
   );
 }
 
-
 /* ------------------------------------------------------------------ */
 /* Error helpers (aligned with agentAuthController & agentAuthRoutes)   */
 /* ------------------------------------------------------------------ */
-
 
 function getStatus(err) {
   return (
@@ -182,7 +169,6 @@ function getStatus(err) {
     0
   );
 }
-
 
 /** Controller and rate limiter return `{ error: '...' }`; support `message` too. */
 function getMessage(err) {
@@ -196,7 +182,6 @@ function getMessage(err) {
   ).trim();
 }
 
-
 /** Maps POST /agent-auth/login failures to controller/limiter responses. */
 function agentLoginError(err) {
   const status = getStatus(err);
@@ -206,14 +191,12 @@ function agentLoginError(err) {
     err?.code || err?.reason || err?.state || payload?.status || ''
   ).toLowerCase();
 
-
   if (status === 429) {
     return (
       message ||
       'Too many login attempts. Please try again after 15 minutes.'
     );
   }
-
 
   if (status === 403) {
     if (reason.includes('reject') || /reject|not approved|declin/i.test(message)) {
@@ -228,30 +211,24 @@ function agentLoginError(err) {
     return message || 'Your account is waiting for admin approval.';
   }
 
-
   if (status === 401) {
     return message || 'Invalid contact number or password.';
   }
 
-
   return message || 'Login failed. Please try again.';
 }
-
 
 /** Maps POST /agent-auth/signup failures to controller/limiter responses. */
 function agentSignupError(err) {
   const status = getStatus(err);
   const message = getMessage(err);
 
-
   if (status === 429) {
     return message || 'Too many sign up attempts. Please try again later.';
   }
 
-
   return message || 'Sign up failed. Please try again.';
 }
-
 
 /** Browser-side validation mirroring agentAuthController.signup. Returns '' when valid. */
 function validateSignup({
@@ -273,17 +250,14 @@ function validateSignup({
     return 'Enter your full name (2 to 100 characters).';
   }
 
-
   const trimmedAddress = address.trim();
   if (!trimmedAddress || address.length > 200) {
     return 'Enter your address (up to 200 characters).';
   }
 
-
   if (!/^\d{7,15}$/.test(contactNo) || contactNo.length > 30) {
     return 'Enter a valid contact number (7 to 15 digits, e.g. 09XXXXXXXXX).';
   }
-
 
   if (
     typeof password !== 'string' ||
@@ -293,20 +267,16 @@ function validateSignup({
     return 'Password must be 8 to 72 characters.';
   }
 
-
   if (password !== confirmPassword) {
     return 'Passwords do not match.';
   }
 
-
   return '';
 }
-
 
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
-
 
 export default function LoginPage({
   logoSrc = defaultLogoImg,
@@ -317,21 +287,17 @@ export default function LoginPage({
   const { signIn, signInAgent, signUpAgent, isAuthenticated, role } = useAuth();
   const navigate = useNavigate();
 
-
   const [mode, setMode] = useState(initialMode === 'signup' ? 'signup' : 'login');
   const [tab, setTab] = useState(initialMode === 'signup' ? 'agent' : 'personel'); // 'personel' | 'agent'
-
 
   // Personel (access code) login
   const [code, setCode] = useState('');
   const [showCode, setShowCode] = useState(false);
 
-
   // Agent login
   const [agentContact, setAgentContact] = useState('');
   const [agentPassword, setAgentPassword] = useState('');
   const [showAgentPassword, setShowAgentPassword] = useState(false);
-
 
   // Agent sign up
   const [firstName, setFirstName] = useState('');
@@ -342,18 +308,15 @@ export default function LoginPage({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
 
-
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
-
 
   useEffect(() => {
     if (isAuthenticated && role) {
       navigate(ROLE_HOME[role] || '/unauthorized', { replace: true });
     }
   }, [isAuthenticated, role, navigate]);
-
 
   function switchMode(next) {
     if (loading) return;
@@ -367,28 +330,23 @@ export default function LoginPage({
     setShowSignupPassword(false);
   }
 
-
   function selectTab(next) {
     if (loading || next === tab) return;
     setTab(next);
     setError('');
   }
 
-
   /* ----------------------- Personel login (code) -------------------- */
-
 
   async function handlePersonelSubmit(e) {
     e.preventDefault();
     setError('');
-
 
     const trimmed = code.trim();
     if (!trimmed) {
       setError('Please enter your access code.');
       return;
     }
-
 
     setLoading(true);
     try {
@@ -401,14 +359,11 @@ export default function LoginPage({
     }
   }
 
-
   /* --------------------------- Agent login -------------------------- */
-
 
   async function handleAgentSubmit(e) {
     e.preventDefault();
     setError('');
-
 
     const contact = digitsOnly(agentContact);
     if (!contact) {
@@ -420,11 +375,10 @@ export default function LoginPage({
       return;
     }
 
-
     setLoading(true);
     try {
       const userRole = await signInAgent(contact, agentPassword);
-      const home = ROLE_HOME[userRole] || ROLE_HOME.agent || '/agent/dashboard';
+      const home = ROLE_HOME[userRole] || ROLE_HOME.agent || '/agent/listings';
       navigate(home, { replace: true });
     } catch (err) {
       setError(agentLoginError(err));
@@ -433,22 +387,18 @@ export default function LoginPage({
     }
   }
 
-
   /* --------------------------- Agent sign up ------------------------ */
-
 
   async function handleSignupSubmit(e) {
     e.preventDefault();
     setError('');
     setSuccess('');
 
-
     const contact = digitsOnly(signupContact);
     const fullName = composeFullName({
       firstName,
       lastName,
     });
-
 
     const validationError = validateSignup({
       firstName,
@@ -460,12 +410,10 @@ export default function LoginPage({
       confirmPassword,
     });
 
-
     if (validationError) {
       setError(validationError);
       return;
     }
-
 
     setLoading(true);
     try {
@@ -475,7 +423,6 @@ export default function LoginPage({
         contact_no: contact,
         password: signupPassword,
       });
-
 
       setSuccess(
         (res && typeof res.message === 'string' && res.message.trim()) ||
@@ -494,7 +441,6 @@ export default function LoginPage({
     }
   }
 
-
   return (
     <div className="hr-login-page">
       <style>{`
@@ -505,13 +451,11 @@ export default function LoginPage({
           box-sizing: border-box;
         }
 
-
         .hr-login-page {
           --hr-radius: 18px;
           --hr-control-h: 44px;
           --hr-ease: cubic-bezier(0.22, 0.8, 0.24, 1);
           --hr-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-
 
           position: relative;
           width: 100%;
@@ -527,33 +471,25 @@ export default function LoginPage({
           -webkit-tap-highlight-color: transparent;
         }
 
-
-        /* ------------------------- Keyframes ------------------------- */
-
-
         @keyframes hr-bg-in {
           from { transform: scale(1.14); opacity: 0; }
           to   { transform: scale(1);    opacity: 1; }
         }
-
 
         @keyframes hr-bg-drift {
           from { transform: scale(1)    translate3d(0, 0, 0); }
           to   { transform: scale(1.06) translate3d(-1.2%, -1%, 0); }
         }
 
-
         @keyframes hr-fade {
           from { opacity: 0; }
           to   { opacity: 1; }
         }
 
-
         @keyframes hr-card-in {
           from { opacity: 0; transform: translateY(16px); }
           to   { opacity: 1; transform: translateY(0); }
         }
-
 
         @keyframes hr-logo-in {
           0%   { opacity: 0; transform: translateY(-10px) scale(0.9); }
@@ -561,12 +497,10 @@ export default function LoginPage({
           100% { opacity: 1; transform: translateY(0) scale(1); }
         }
 
-
         @keyframes hr-form-swap {
           from { opacity: 0; transform: translateY(6px); }
           to   { opacity: 1; transform: translateY(0); }
         }
-
 
         @keyframes hr-error-in {
           0%   { opacity: 0; transform: translateX(0) translateY(-4px); }
@@ -576,13 +510,11 @@ export default function LoginPage({
           100% { opacity: 1; transform: translateX(0); }
         }
 
-
         @keyframes hr-icon-pop {
           0%   { opacity: 0; transform: scale(0.6) rotate(-14deg); }
           70%  { opacity: 1; transform: scale(1.1) rotate(3deg); }
           100% { opacity: 1; transform: scale(1) rotate(0); }
         }
-
 
         @keyframes hr-pop-in {
           0%   { opacity: 0; transform: scale(0.94) translateY(8px); }
@@ -590,14 +522,11 @@ export default function LoginPage({
           100% { opacity: 1; transform: scale(1); }
         }
 
-
         @keyframes hr-shimmer {
           from { background-position: 200% 0; }
           to   { background-position: -200% 0; }
         }
 
-
-        /* Full-viewport animated background image */
         .hr-bg-layer {
           position: fixed;
           inset: 0;
@@ -605,7 +534,6 @@ export default function LoginPage({
           overflow: hidden;
           pointer-events: none;
         }
-
 
         .hr-hero-bg {
           position: absolute;
@@ -621,7 +549,6 @@ export default function LoginPage({
             hr-bg-drift 30s ease-in-out 1.8s infinite alternate;
         }
 
-
         .hr-hero-overlay {
           position: absolute;
           inset: 0;
@@ -629,8 +556,6 @@ export default function LoginPage({
           animation: hr-fade 1.4s ease-out 0.2s backwards;
         }
 
-
-        /* Centered card containing Logo + Tagline + Login / Sign Up form */
         .hr-card-wrap {
           position: relative;
           z-index: 2;
@@ -639,7 +564,6 @@ export default function LoginPage({
           align-items: center;
           justify-content: center;
         }
-
 
         .hr-login-card {
           width: 100%;
@@ -656,11 +580,9 @@ export default function LoginPage({
           animation: hr-card-in 0.7s var(--hr-ease) backwards;
         }
 
-
         .hr-login-card.is-signup {
           max-width: 460px;
         }
-
 
         .hr-brand-header {
           display: flex;
@@ -673,7 +595,6 @@ export default function LoginPage({
           animation: hr-logo-in 0.8s var(--hr-ease) 0.15s backwards;
         }
 
-
         .hr-logo-img {
           display: block;
           width: 156px;
@@ -683,11 +604,9 @@ export default function LoginPage({
           transition: transform 0.35s var(--hr-spring);
         }
 
-
         .hr-logo-img:hover {
           transform: scale(1.03);
         }
-
 
         .hr-hero-tagline {
           margin: 0;
@@ -702,14 +621,9 @@ export default function LoginPage({
           overflow-wrap: anywhere;
         }
 
-
         .hr-form > .hr-field-row:first-child {
           margin-top: 0;
         }
-
-
-        /* ----------------------------- Tabs ----------------------------- */
-
 
         .hr-tabs {
           position: relative;
@@ -722,7 +636,6 @@ export default function LoginPage({
           background-color: #e7eee1;
           border-radius: 9px;
         }
-
 
         .hr-tab-indicator {
           position: absolute;
@@ -737,7 +650,6 @@ export default function LoginPage({
           will-change: transform;
           pointer-events: none;
         }
-
 
         .hr-tab {
           position: relative;
@@ -757,30 +669,22 @@ export default function LoginPage({
           transition: color 0.2s ease, transform 0.15s ease;
         }
 
-
         .hr-tab:hover:not(.is-active) {
           color: #118249;
         }
-
 
         .hr-tab:active:not(:disabled) {
           transform: scale(0.96);
         }
 
-
         .hr-tab.is-active {
           color: #118249;
         }
-
 
         .hr-tab:focus-visible {
           outline: 2px solid #118249;
           outline-offset: 1px;
         }
-
-
-        /* ----------------------------- Form ----------------------------- */
-
 
         .hr-form {
           width: 100%;
@@ -789,7 +693,6 @@ export default function LoginPage({
           align-items: stretch;
           animation: hr-form-swap 0.35s var(--hr-ease) backwards;
         }
-
 
         .hr-form-title {
           margin: 0 0 14px;
@@ -800,7 +703,6 @@ export default function LoginPage({
           letter-spacing: -0.01em;
         }
 
-
         .hr-field {
           width: 100%;
           display: flex;
@@ -809,11 +711,9 @@ export default function LoginPage({
           margin-top: 12px;
         }
 
-
         .hr-form > .hr-field:first-child {
           margin-top: 0;
         }
-
 
         .hr-label {
           width: 100%;
@@ -824,7 +724,6 @@ export default function LoginPage({
           margin-bottom: 5px;
         }
 
-
         .hr-field-hint {
           width: 100%;
           margin: 5px 0 0;
@@ -832,7 +731,6 @@ export default function LoginPage({
           color: #6b7280;
           text-align: center;
         }
-
 
         .hr-field-row {
           width: 100%;
@@ -843,11 +741,9 @@ export default function LoginPage({
           margin-top: 12px;
         }
 
-
         .hr-field-row > .hr-field {
           margin-top: 0;
         }
-
 
         .hr-input-wrapper {
           position: relative;
@@ -863,16 +759,13 @@ export default function LoginPage({
           overflow: hidden;
         }
 
-
         .hr-input-wrapper:hover {
           border-color: #b9c9b3;
         }
 
-
         .hr-input-wrapper:focus-within {
           border-color: #118249;
         }
-
 
         .hr-input-icon-left {
           display: inline-flex;
@@ -884,11 +777,9 @@ export default function LoginPage({
           flex-shrink: 0;
         }
 
-
         .hr-input-wrapper:focus-within .hr-input-icon-left {
           color: #118249;
         }
-
 
         .hr-input {
           flex: 1;
@@ -904,11 +795,9 @@ export default function LoginPage({
           color: #1f2937;
         }
 
-
         .hr-input::placeholder {
           color: #9ca3af;
         }
-
 
         .hr-input:-webkit-autofill,
         .hr-input:-webkit-autofill:focus {
@@ -916,7 +805,6 @@ export default function LoginPage({
           -webkit-box-shadow: 0 0 0 40px #ffffff inset;
           transition: background-color 9999s ease-out 0s;
         }
-
 
         .hr-toggle-btn {
           display: inline-flex;
@@ -932,22 +820,18 @@ export default function LoginPage({
           transition: color 0.2s ease, transform 0.15s ease;
         }
 
-
         .hr-toggle-btn:hover:not(:disabled) {
           color: #118249;
         }
-
 
         .hr-toggle-btn:active:not(:disabled) {
           transform: scale(0.88);
         }
 
-
         .hr-toggle-btn:disabled {
           cursor: not-allowed;
           opacity: 0.6;
         }
-
 
         .hr-toggle-btn:focus-visible {
           outline: 2px solid #118249;
@@ -955,11 +839,9 @@ export default function LoginPage({
           border-radius: 6px;
         }
 
-
         .hr-icon-pop {
           animation: hr-icon-pop 0.35s var(--hr-spring) both;
         }
-
 
         .hr-error {
           margin: 10px 0 0;
@@ -969,7 +851,6 @@ export default function LoginPage({
           text-align: center;
           animation: hr-error-in 0.5s ease-out both;
         }
-
 
         .hr-submit-btn {
           position: relative;
@@ -993,30 +874,25 @@ export default function LoginPage({
             box-shadow 0.25s ease;
         }
 
-
         .hr-submit-btn:hover:not(:disabled) {
           background-color: #0d693a;
           transform: translateY(-1px);
           box-shadow: 0 6px 14px rgba(17, 130, 73, 0.28);
         }
 
-
         .hr-submit-btn:active:not(:disabled) {
           transform: translateY(1px) scale(0.99);
         }
-
 
         .hr-submit-btn:focus-visible {
           outline: 2px solid #0d693a;
           outline-offset: 2px;
         }
 
-
         .hr-submit-btn:disabled {
           opacity: 0.65;
           cursor: not-allowed;
         }
-
 
         .hr-submit-btn.is-loading {
           background-image: linear-gradient(
@@ -1029,7 +905,6 @@ export default function LoginPage({
           animation: hr-shimmer 1.3s linear infinite;
         }
 
-
         .hr-hint {
           margin: 12px 0 0;
           font-size: 0.8rem;
@@ -1037,12 +912,10 @@ export default function LoginPage({
           text-align: center;
         }
 
-
         .hr-hint-admin {
           font-weight: 700;
           color: #118249;
         }
-
 
         .hr-link-btn {
           background: none;
@@ -1059,22 +932,16 @@ export default function LoginPage({
           transition: color 0.2s ease, text-decoration-color 0.2s ease;
         }
 
-
         .hr-link-btn:hover {
           color: #0d693a;
           text-decoration-color: #0d693a;
         }
-
 
         .hr-link-btn:focus-visible {
           outline: 2px solid #118249;
           outline-offset: 2px;
           border-radius: 4px;
         }
-
-
-        /* -------------------------- Sign up done ------------------------ */
-
 
         .hr-success {
           width: 100%;
@@ -1090,7 +957,6 @@ export default function LoginPage({
           animation: hr-pop-in 0.5s var(--hr-spring) backwards;
         }
 
-
         .hr-success-text {
           margin: 0;
           font-size: 0.9rem;
@@ -1099,12 +965,10 @@ export default function LoginPage({
           color: #0d693a;
         }
 
-
         @media (max-width: 600px) {
           .hr-login-page {
             padding: 18px 14px;
           }
-
 
           .hr-login-card,
           .hr-login-card.is-signup {
@@ -1112,22 +976,18 @@ export default function LoginPage({
             padding: 20px 16px 22px;
           }
 
-
           .hr-logo-img {
             width: 136px;
           }
-
 
           .hr-field-row {
             grid-template-columns: 1fr;
           }
 
-
           .hr-input {
             font-size: 16px;
           }
         }
-
 
         @media (prefers-reduced-motion: reduce) {
           .hr-login-page *,
@@ -1142,8 +1002,6 @@ export default function LoginPage({
         }
       `}</style>
 
-
-      {/* Full-viewport animated background image */}
       <div className="hr-bg-layer" aria-hidden="true">
         {backgroundSrc && (
           <img
@@ -1155,8 +1013,6 @@ export default function LoginPage({
         <div className="hr-hero-overlay" />
       </div>
 
-
-      {/* Centered card containing Logo + Tagline + Form */}
       <main className="hr-card-wrap">
         <div
           className={`hr-login-card${mode === 'signup' ? ' is-signup' : ''}`}
@@ -1167,7 +1023,6 @@ export default function LoginPage({
               alt="Haruhay Realty"
               className="hr-logo-img"
             />
-
 
             {taglineLines.length > 0 && (
               <h1 className="hr-hero-tagline">
@@ -1180,7 +1035,6 @@ export default function LoginPage({
               </h1>
             )}
           </header>
-
 
           {mode === 'login' ? (
             <>
@@ -1219,7 +1073,6 @@ export default function LoginPage({
                 </button>
               </div>
 
-
               {tab === 'personel' ? (
                 <form
                   key="personel-form"
@@ -1235,12 +1088,10 @@ export default function LoginPage({
                       Access Code
                     </label>
 
-
                     <div className="hr-input-wrapper">
                       <span className="hr-input-icon-left">
                         <LockIcon />
                       </span>
-
 
                       <input
                         id="accessCode"
@@ -1255,7 +1106,6 @@ export default function LoginPage({
                         aria-invalid={error ? 'true' : 'false'}
                       />
 
-
                       <button
                         type="button"
                         className="hr-toggle-btn"
@@ -1268,13 +1118,11 @@ export default function LoginPage({
                     </div>
                   </div>
 
-
                   {error && (
                     <p className="hr-error" role="alert" key={error}>
                       {error}
                     </p>
                   )}
-
 
                   <button
                     className={`hr-submit-btn${loading ? ' is-loading' : ''}`}
@@ -1283,7 +1131,6 @@ export default function LoginPage({
                   >
                     {loading ? 'Verifying…' : 'Sign In'}
                   </button>
-
 
                   <p className="hr-hint">
                     Don't have a code? Contact your{' '}
@@ -1305,12 +1152,10 @@ export default function LoginPage({
                       Contact Number
                     </label>
 
-
                     <div className="hr-input-wrapper">
                       <span className="hr-input-icon-left">
                         <PhoneIcon />
                       </span>
-
 
                       <input
                         id="agentContact"
@@ -1330,22 +1175,18 @@ export default function LoginPage({
                       />
                     </div>
 
-
                     <p className="hr-field-hint">{CONTACT_HINT}</p>
                   </div>
-
 
                   <div className="hr-field">
                     <label className="hr-label" htmlFor="agentPassword">
                       Password
                     </label>
 
-
                     <div className="hr-input-wrapper">
                       <span className="hr-input-icon-left">
                         <LockIcon />
                       </span>
-
 
                       <input
                         id="agentPassword"
@@ -1359,7 +1200,6 @@ export default function LoginPage({
                         disabled={loading}
                         aria-invalid={error ? 'true' : 'false'}
                       />
-
 
                       <button
                         type="button"
@@ -1375,13 +1215,11 @@ export default function LoginPage({
                     </div>
                   </div>
 
-
                   {error && (
                     <p className="hr-error" role="alert" key={error}>
                       {error}
                     </p>
                   )}
-
 
                   <button
                     className={`hr-submit-btn${loading ? ' is-loading' : ''}`}
@@ -1390,7 +1228,6 @@ export default function LoginPage({
                   >
                     {loading ? 'Verifying…' : 'Sign In'}
                   </button>
-
 
                   <p className="hr-hint">
                     Don't have an account?{' '}
@@ -1408,7 +1245,6 @@ export default function LoginPage({
           ) : (
             <>
               <h2 className="hr-form-title">Create your agent account</h2>
-
 
               {success ? (
                 <div className="hr-success" role="status">
@@ -1434,12 +1270,10 @@ export default function LoginPage({
                         First Name
                       </label>
 
-
                       <div className="hr-input-wrapper">
                         <span className="hr-input-icon-left">
                           <UserIcon />
                         </span>
-
 
                         <input
                           id="signupFirstName"
@@ -1456,18 +1290,15 @@ export default function LoginPage({
                       </div>
                     </div>
 
-
                     <div className="hr-field">
                       <label className="hr-label" htmlFor="signupLastName">
                         Last Name
                       </label>
 
-
                       <div className="hr-input-wrapper">
                         <span className="hr-input-icon-left">
                           <UserIcon />
                         </span>
-
 
                         <input
                           id="signupLastName"
@@ -1484,18 +1315,15 @@ export default function LoginPage({
                     </div>
                   </div>
 
-
                   <div className="hr-field">
                     <label className="hr-label" htmlFor="signupAddress">
                       Address
                     </label>
 
-
                     <div className="hr-input-wrapper">
                       <span className="hr-input-icon-left">
                         <MapPinIcon />
                       </span>
-
 
                       <input
                         id="signupAddress"
@@ -1511,18 +1339,15 @@ export default function LoginPage({
                     </div>
                   </div>
 
-
                   <div className="hr-field">
                     <label className="hr-label" htmlFor="signupContact">
                       Contact Number
                     </label>
 
-
                     <div className="hr-input-wrapper">
                       <span className="hr-input-icon-left">
                         <PhoneIcon />
                       </span>
-
 
                       <input
                         id="signupContact"
@@ -1540,10 +1365,8 @@ export default function LoginPage({
                       />
                     </div>
 
-
                     <p className="hr-field-hint">{CONTACT_HINT}</p>
                   </div>
-
 
                   <div className="hr-field-row">
                     <div className="hr-field">
@@ -1551,12 +1374,10 @@ export default function LoginPage({
                         Password
                       </label>
 
-
                       <div className="hr-input-wrapper">
                         <span className="hr-input-icon-left">
                           <LockIcon />
                         </span>
-
 
                         <input
                           id="signupPassword"
@@ -1569,7 +1390,6 @@ export default function LoginPage({
                           maxLength={72}
                           disabled={loading}
                         />
-
 
                         <button
                           type="button"
@@ -1585,18 +1405,15 @@ export default function LoginPage({
                       </div>
                     </div>
 
-
                     <div className="hr-field">
                       <label className="hr-label" htmlFor="signupConfirm">
                         Confirm Password
                       </label>
 
-
                       <div className="hr-input-wrapper">
                         <span className="hr-input-icon-left">
                           <LockIcon />
                         </span>
-
 
                         <input
                           id="signupConfirm"
@@ -1613,13 +1430,11 @@ export default function LoginPage({
                     </div>
                   </div>
 
-
                   {error && (
                     <p className="hr-error" role="alert" key={error}>
                       {error}
                     </p>
                   )}
-
 
                   <button
                     className={`hr-submit-btn${loading ? ' is-loading' : ''}`}
@@ -1628,7 +1443,6 @@ export default function LoginPage({
                   >
                     {loading ? 'Submitting…' : 'Sign Up'}
                   </button>
-
 
                   <p className="hr-hint">
                     Already have an account?{' '}

@@ -10,7 +10,7 @@ export const ROLES = {
 export const ROLE_HOME = {
   [ROLES.ADMIN]: '/admin/dashboard',
   [ROLES.TREASURER]: '/treasurer/dashboard',
-  [ROLES.AGENT]: '/agent/dashboard',
+  [ROLES.AGENT]: '/agent/listings',
 };
 
 // Matches the account_id in the /api/payments body

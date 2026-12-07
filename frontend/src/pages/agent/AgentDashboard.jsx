@@ -2,7 +2,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import axiosClient from '../../api/axiosClient';
-import logoImg from '../../assets/images/Logo.png';
+import logoImg from '../../assets/images/Icon.png';
 
 // --- ICONS ---
 const SearchIcon = () => (

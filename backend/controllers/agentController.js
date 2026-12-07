@@ -22,7 +22,7 @@ exports.getMyAgentDashboard = async (req, res) => {
 
     try {
         // Uses req.role ('agent') + agentId so PostgreSQL RLS enforces agent isolation
-                const [agentRes, clientsRes, propertiesRes] = await Promise.all([
+        const [agentRes, clientsRes, propertiesRes] = await Promise.all([
             executeSecureQuery(
                 req.role,
                 `SELECT id, name, contact_no, address, is_active, status, approved_at
@@ -42,11 +42,17 @@ exports.getMyAgentDashboard = async (req, res) => {
             ),
             executeSecureQuery(
                 req.role,
-                `SELECT DISTINCT p.id, p.location, p.block_no, p.lot_no, p.description, p.asking_price, p.status, p.created_at
-                FROM app.properties p
-                INNER JOIN app.sales s ON s.property_id = p.id
-                WHERE s.agent_id = $1 AND s.is_archived = FALSE AND p.is_archived = FALSE
-                ORDER BY p.created_at DESC`,
+                `SELECT DISTINCT ON (p.id)
+                        p.id, p.title_no, p.area_sqm, p.location, p.block_no, p.lot_no,
+                        p.description, p.asking_price, p.status, p.created_at,
+                        s.client_id AS sold_to_client_id,
+                        c.full_name AS sold_to_client_name,
+                        s.sale_price AS sold_price
+                 FROM app.properties p
+                 INNER JOIN app.sales s ON s.property_id = p.id
+                 LEFT JOIN app.clients c ON c.id = s.client_id
+                 WHERE s.agent_id = $1 AND s.is_archived = FALSE AND p.is_archived = FALSE
+                 ORDER BY p.id, s.id DESC, p.created_at DESC`,
                 [agentId],
                 agentId
             )

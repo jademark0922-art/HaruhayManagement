@@ -100,7 +100,7 @@ exports.getProperties = async (req, res) => {
         }
 
         const columns = req.role === 'agent'
-            ? 'p.id, p.location, p.block_no, p.lot_no, p.description, p.asking_price, p.status'
+            ? 'p.id, p.title_no, p.area_sqm, p.location, p.block_no, p.lot_no, p.description, p.asking_price, p.status'
             : 'p.*';
         const query = `
             SELECT ${columns}, ${PHOTOS}, COUNT(*) OVER()::int AS total_count

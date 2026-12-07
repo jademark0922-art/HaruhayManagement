@@ -4,7 +4,8 @@ const salesController = require('../controllers/salesController');
 const requireAuth = require('../middleware/auth');
 
 router.post('/', requireAuth.only('admin', 'treasurer'), salesController.createSale);
-router.get('/', requireAuth.only('admin', 'treasurer'), salesController.getSales);
+// Agents can view sales scoped to their own agent profile; admin/treasurer see all active sales
+router.get('/', requireAuth.only('admin', 'treasurer', 'agent'), salesController.getSales);
 router.get('/archived', requireAuth.only('admin', 'treasurer'), salesController.getArchivedSales);
 // Allow Admin & Treasurer to archive a sale
 router.put('/:id/archive', requireAuth.only('admin', 'treasurer'), salesController.archiveSale);

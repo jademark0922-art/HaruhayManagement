@@ -38,9 +38,9 @@ router.put('/:id/status', requireAuth.only('admin', 'treasurer'), propertyContro
 router.put('/:id/archive', requireAuth.only('admin', 'treasurer'), propertyController.archiveProperty);
 router.put('/:id/restore', requireAuth.only('admin', 'treasurer'), propertyController.restoreProperty);
 
-// Reservation routes (admin and treasurer only)
-router.get('/reservations', requireAuth.only('admin', 'treasurer'), reservationController.listReservations);
-router.get('/:id/reservation', requireAuth.only('admin', 'treasurer'), reservationController.getReservation);
+// Reservation read routes (admin, treasurer, and scoped agent); write routes (admin and treasurer only)
+router.get('/reservations', requireAuth.only('admin', 'treasurer', 'agent'), reservationController.listReservations);
+router.get('/:id/reservation', requireAuth.only('admin', 'treasurer', 'agent'), reservationController.getReservation);
 router.post('/:id/reserve', requireAuth.only('admin', 'treasurer'), reservationController.reserve);
 router.put('/:id/cancel-reservation', requireAuth.only('admin', 'treasurer'), reservationController.cancel);
 
