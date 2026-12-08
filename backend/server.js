@@ -1,4 +1,10 @@
 require('dotenv').config({ path: require('path').join(__dirname, '.env') }); // always read backend/.env
+
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 30) {
+    throw new Error('Missing or too short JWT');
+}
+
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -9,6 +15,7 @@ const swaggerDocument = require('./config/swagger');
 const { pool } = require('./config/db'); 
 
 // Import Routes
+const agentAuthRoutes = require('./routes/agentAuthRoutes');
 const authRoutes = require('./routes/authRoutes');
 const propertyRoutes = require('./routes/propertyRoutes');
 const salesRoutes = require('./routes/salesRoutes');
@@ -40,6 +47,9 @@ app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
 
 app.use(express.json({ limit: '100kb' }));
 
+// Express 5 leaves req.body empty when no body is sent; make it an empty object
+app.use((req, res, next) => { if (req.body === undefined) req.body = {}; next(); });
+
 // NEW: Morgan Logger (Logs every HTTP request to the terminal)
 app.use(morgan('dev'));
 
@@ -58,7 +68,8 @@ if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_DOCS === 'true')
 }
 
 // 3. Mount Application Routes
-app.use('/api/health', healthRoutes); // NEW: Health Check Mounted!
+app.use('/api/health', healthRoutes); //Health Check Mounted!
+app.use('/api/agent-auth', agentAuthRoutes);
 app.use('/api', authRoutes);
 app.use('/api/properties', propertyRoutes);
 app.use('/api/sales', salesRoutes);
@@ -85,6 +96,12 @@ setInterval(async () => {
     }
 }, 60 * 60 * 1000);
 
+// RESERVATION EXPIRY JOB (Runs every 5 minutes)
+setInterval(async () => {
+    try { await pool.query('CALL app.sp_expire_reservations()'); }
+    catch (err) { console.error('Reservation expiry job failed:', err.message); }
+}, 5 * 60 * 1000);
+
 // ====================================================================
 // NEW: 5. 404 CATCH-ALL & GLOBAL ERROR HANDLER
 // ====================================================================
@@ -103,5 +120,5 @@ app.use((err, req, res, next) => {
 });
 
 // 6. Start Server
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Backend running on http://localhost:${PORT}`));

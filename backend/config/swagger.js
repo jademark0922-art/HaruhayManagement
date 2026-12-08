@@ -18,20 +18,31 @@ const swaggerDocument = {
     openapi: '3.0.0',
     info: {
         title: 'Haruhay Realty Management System API',
-        version: '1.2.0',
-        description: 'API for property sales, payments, the ledger and archiving. Log in first, copy the token, click Authorize and paste it.'
+        version: '1.5.0',
+        description: 'API for property sales, reservations, payments, the ledger, reports and archiving. Log in first, copy the token, click Authorize and paste it.'
     },
-    servers: [{ url: 'http://localhost:3000', description: 'Local Development Server' }],
+    servers: [{ url: 'http://localhost:5000', description: 'Local Development Server' }],
     components: {
         securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } }
     },
     security: [{ bearerAuth: [] }],
     paths: {
+        // ---------------- Health ----------------
+        '/api/health': {
+            get: {
+                summary: 'Public health check',
+                description: 'No token needed. Verifies API and database connectivity.',
+                tags: ['Health'],
+                security: [],
+                responses: { 200: R('API and database are UP'), 503: R('Database is disconnected') }
+            }
+        },
+
         // ---------------- Authentication ----------------
         '/api/login': {
             post: {
-                summary: 'Login with access code',
-                description: 'No token needed. Limited to a few failed tries per 15 minutes.',
+                summary: 'Login with access code (admin or treasurer)',
+                description: 'No token needed. Limited to a few failed tries per 15 minutes. Agents log in at /api/agent-auth/login.',
                 tags: ['Authentication'],
                 security: [],
                 requestBody: obj({ code: { type: 'string', example: 'YOUR-ACCESS-CODE' } }, ['code']),
@@ -44,6 +55,36 @@ const swaggerDocument = {
                 description: ANY,
                 tags: ['Authentication'],
                 responses: { 200: R('Logged out'), 401: std[401] }
+            }
+        },
+
+        // ---------------- Agent Sign Up ----------------
+        '/api/agent-auth/signup': {
+            post: {
+                summary: 'Agent sign up (waits for admin approval)',
+                description: 'No token needed. Creates a pending agent. Contact number must have 7 to 15 digits. Limited to a few tries per hour.',
+                tags: ['Agent Sign Up'],
+                security: [],
+                requestBody: obj({
+                    name: { type: 'string', example: 'Test Agent' },
+                    address: { type: 'string', example: 'Cebu City' },
+                    contact_no: { type: 'string', example: '09171234567' },
+                    password: { type: 'string', example: 'test12345', description: '8 to 72 characters' }
+                }, ['name', 'address', 'contact_no', 'password']),
+                responses: { 201: R('Sign up received'), 400: R('Invalid input or already exists'), 429: R('Too many attempts') }
+            }
+        },
+        '/api/agent-auth/login': {
+            post: {
+                summary: 'Agent login with contact number and password',
+                description: 'No token needed. Returns 403 while the account is pending or rejected.',
+                tags: ['Agent Sign Up'],
+                security: [],
+                requestBody: obj({
+                    contact_no: { type: 'string', example: '09171234567' },
+                    password: { type: 'string', example: 'test12345' }
+                }, ['contact_no', 'password']),
+                responses: { 200: R('Returns token and role'), 401: R('Wrong contact number or password'), 403: R('Pending or rejected'), 429: R('Too many attempts') }
             }
         },
 
@@ -76,7 +117,7 @@ const swaggerDocument = {
                     block_no: { type: 'string', example: '3' },
                     lot_no: { type: 'string', example: '12' }
                 }, ['title_no', 'location', 'area_sqm', 'asking_price']),
-                responses: { 200: R('Lot created'), 400: R('Rule broken (e.g. same block and lot already exists)'), ...std }
+                responses: { 200: R('Lot created'), 400: R('Rule broken (e.g. same block and lot already exists)'), 409: R('Title number already exists'), ...std }
             }
         },
         '/api/properties/archived': {
@@ -89,24 +130,45 @@ const swaggerDocument = {
         },
         '/api/properties/{id}/photos': {
             post: {
-                summary: 'Add a photo to a lot',
-                description: STAFF + ' The file_url must start with https://',
+                summary: 'Add photo(s) to a lot',
+                description: STAFF + ' Supports multipart/form-data image uploads (field "photos", up to 10 images, max 10MB each) or JSON with an https:// file_url.',
                 tags: ['Properties'],
                 parameters: [idParam()],
-                requestBody: obj({
-                    file_url: { type: 'string', example: 'https://example.com/lot1.jpg' },
-                    caption: { type: 'string', example: 'Front view' }
-                }, ['file_url']),
-                responses: { 200: R('Photo added'), 400: R('Invalid URL or id'), ...std }
+                requestBody: {
+                    required: true,
+                    content: {
+                        'multipart/form-data': {
+                            schema: {
+                                type: 'object',
+                                required: ['photos'],
+                                properties: {
+                                    photos: { type: 'array', items: { type: 'string', format: 'binary' }, description: 'Up to 10 image files' },
+                                    caption: { type: 'string', example: 'Front view' }
+                                }
+                            }
+                        },
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['file_url'],
+                                properties: {
+                                    file_url: { type: 'string', example: 'https://example.com/lot1.jpg' },
+                                    caption: { type: 'string', example: 'Front view' }
+                                }
+                            }
+                        }
+                    }
+                },
+                responses: { 200: R('Photo(s) added'), 400: R('Invalid file, URL or id'), 404: R('Property not found or archived'), ...std }
             }
         },
         '/api/properties/{id}/status': {
             put: {
-                summary: 'Set lot status (available or reserved)',
-                description: STAFF + ' "sold" is set only by recording a sale. Reopening a sold lot is admin only and needs the sale archived first.',
+                summary: 'Set lot status back to available',
+                description: STAFF + ' Only "available" is allowed here. To reserve a lot, use POST /api/properties/{id}/reserve. "sold" is set only by recording a sale. Reopening a sold lot is admin only and needs the sale archived first.',
                 tags: ['Properties'],
                 parameters: [idParam()],
-                requestBody: obj({ status: { type: 'string', enum: ['available', 'reserved'], example: 'reserved' } }, ['status']),
+                requestBody: obj({ status: { type: 'string', enum: ['available'], example: 'available' } }, ['status']),
                 responses: { 200: R('Status updated'), 400: R('Rule broken'), ...std }
             }
         },
@@ -129,6 +191,52 @@ const swaggerDocument = {
             }
         },
 
+        // ---------------- Reservations ----------------
+        '/api/properties/reservations': {
+            get: {
+                summary: 'List property reservations',
+                description: STAFF,
+                tags: ['Reservations'],
+                parameters: [
+                    { in: 'query', name: 'status', schema: { type: 'string', enum: ['active', 'cancelled', 'expired', 'converted'], default: 'active' }, description: 'Filter reservations by status' }
+                ],
+                responses: { 200: R('List of reservations'), 400: R('Invalid status filter'), ...std }
+            }
+        },
+        '/api/properties/{id}/reservation': {
+            get: {
+                summary: 'Get active reservation for a lot (or null)',
+                description: STAFF,
+                tags: ['Reservations'],
+                parameters: [idParam()],
+                responses: { 200: R('Active reservation or null'), 400: R('Invalid property id'), ...std }
+            }
+        },
+        '/api/properties/{id}/reserve': {
+            post: {
+                summary: 'Reserve a lot for a client',
+                description: STAFF + ' Marks the lot reserved. If agent_id is omitted, uses the client\'s assigned agent.',
+                tags: ['Reservations'],
+                parameters: [idParam()],
+                requestBody: obj({
+                    client_id: { type: 'integer', example: 1 },
+                    agent_id: { type: 'integer', nullable: true, example: 1 },
+                    expires_at: { type: 'string', format: 'date-time', nullable: true, example: '2026-12-31T23:59:59Z' },
+                    notes: { type: 'string', example: 'Client requested 7-day hold' }
+                }, ['client_id']),
+                responses: { 201: R('Lot reserved'), 400: R('Rule broken or invalid input'), ...std }
+            }
+        },
+        '/api/properties/{id}/cancel-reservation': {
+            put: {
+                summary: 'Cancel the active reservation on a lot',
+                description: STAFF + ' Marks the lot available again.',
+                tags: ['Reservations'],
+                parameters: [idParam()],
+                responses: { 200: R('Reservation cancelled'), 400: R('Invalid id or no active reservation'), ...std }
+            }
+        },
+
         // ---------------- Sales ----------------
         '/api/sales': {
             post: {
@@ -142,7 +250,7 @@ const swaggerDocument = {
                     agent_id: { type: 'integer', example: 1, description: 'Optional. If left out, the agent the client is assigned to is used.' },
                     sale_price: { type: 'number', example: 1200000 },
                     commission_amount: { type: 'number', example: 50000 },
-                    payment_type: { type: 'string', example: 'installment' },
+                    payment_type: { type: 'string', enum: ['cash', 'installment'], example: 'installment' },
                     term_months: { type: 'integer', example: 12 }
                 }, ['property_id', 'client_id', 'staff_id', 'sale_price', 'payment_type']),
                 responses: { 200: R('Sale recorded'), 400: R('Rule broken'), ...std }
@@ -164,16 +272,34 @@ const swaggerDocument = {
         },
         '/api/sales/archive': {
             put: {
-                summary: 'Archive a sale',
+                summary: 'Archive a sale (sale_id in the body)',
                 description: STAFF,
                 tags: ['Sales'],
                 requestBody: obj({ sale_id: { type: 'integer', example: 1 } }, ['sale_id']),
                 responses: { 200: R('Archived'), 400: R('Rule broken'), ...std }
             }
         },
+        '/api/sales/{id}/archive': {
+            put: {
+                summary: 'Archive a sale (sale id in the URL)',
+                description: STAFF,
+                tags: ['Sales'],
+                parameters: [idParam()],
+                responses: { 200: R('Archived'), 400: R('Rule broken'), ...std }
+            }
+        },
+        '/api/sales/{id}/restore': {
+            put: {
+                summary: 'Restore an archived sale (sale id in the URL)',
+                description: STAFF + ' The lot, client and agent must not be archived, and the lot must have no other active sale. The lot becomes sold again.',
+                tags: ['Sales'],
+                parameters: [idParam()],
+                responses: { 200: R('Restored'), 400: R('Rule broken'), ...std }
+            }
+        },
         '/api/sales/restore': {
             put: {
-                summary: 'Restore an archived sale',
+                summary: 'Restore an archived sale (sale_id in the body)',
                 description: STAFF + ' The lot, client and agent must not be archived, and the lot must have no other active sale. The lot becomes sold again.',
                 tags: ['Sales'],
                 requestBody: obj({ sale_id: { type: 'integer', example: 1 } }, ['sale_id']),
@@ -186,7 +312,16 @@ const swaggerDocument = {
                 description: STAFF,
                 tags: ['Sales'],
                 parameters: [idParam('sale_id')],
-                responses: { 200: R('Balance'), ...std }
+                responses: { 200: R('Balance'), 400: R('Invalid sale id'), 404: R('Sale not found'), ...std }
+            }
+        },
+        '/api/sales/{sale_id}/schedules': {
+            get: {
+                summary: 'Payment schedules of a sale (due dates, amounts, paid or pending)',
+                description: STAFF,
+                tags: ['Sales'],
+                parameters: [idParam('sale_id')],
+                responses: { 200: R('Schedules'), 400: R('Invalid sale id'), ...std }
             }
         },
 
@@ -200,9 +335,9 @@ const swaggerDocument = {
                     full_name: { type: 'string', example: 'Juan Dela Cruz' },
                     contact_no: { type: 'string', example: '09171234567' },
                     address: { type: 'string', example: 'Cebu City' },
-                    assigned_agent_id: { type: 'integer', example: 1, description: 'Optional. The agent this client is assigned to.' }
-                }, ['full_name']),
-                responses: { 200: R('Client created'), 400: R('Rule broken (e.g. agent not found or archived)'), ...std }
+                    assigned_agent_id: { type: 'integer', example: 1, description: 'Optional. The agent this client is assigned to (must be approved).' }
+                }, ['full_name', 'contact_no']),
+                responses: { 200: R('Client created'), 400: R('Rule broken (e.g. agent not found, archived or not approved)'), ...std }
             },
             get: {
                 summary: 'List clients (shows assigned_agent_name)',
@@ -240,7 +375,7 @@ const swaggerDocument = {
         '/api/clients/{id}/assign-agent': {
             put: {
                 summary: 'Assign a client to an agent (send agent_id: null to clear)',
-                description: STAFF + ' The agent must exist and not be archived.',
+                description: STAFF + ' The agent must exist, be approved and not be archived.',
                 tags: ['Clients'],
                 parameters: [idParam()],
                 requestBody: obj({ agent_id: { type: 'integer', nullable: true, example: 1 } }, ['agent_id']),
@@ -249,23 +384,48 @@ const swaggerDocument = {
         },
 
         // ---------------- Agents ----------------
-        '/api/agents': {
-            post: {
-                summary: 'Create an agent record',
-                description: STAFF,
-                tags: ['Agents'],
-                requestBody: obj({
-                    name: { type: 'string', example: 'Maria Santos' },
-                    contact_no: { type: 'string', example: '09181234567' },
-                    address: { type: 'string', example: 'Mandaue City' }
-                }, ['name']),
-                responses: { 200: R('Agent created'), ...std }
-            },
+        '/api/agents/me': {
             get: {
-                summary: 'List agents',
+                summary: 'Logged-in agent dashboard (own profile, assigned clients, sold properties)',
+                description: 'Roles: agent only. Enforced by PostgreSQL RLS.',
+                tags: ['Agents'],
+                responses: { 200: R('Agent profile, assigned clients and sold properties'), 400: R('Invalid agent id'), ...std }
+            }
+        },
+        '/api/agents': {
+            get: {
+                summary: 'List approved agents',
                 description: STAFF,
                 tags: ['Agents'],
                 responses: { 200: R('Agents'), ...std }
+            }
+        },
+        '/api/agents/{id}': {
+            put: {
+                summary: 'Update an agent (name, contact number, address)',
+                description: STAFF,
+                tags: ['Agents'],
+                parameters: [idParam()],
+                requestBody: obj({
+                    name: { type: 'string', example: 'Test Agent' },
+                    contact_no: { type: 'string', example: '09171234567' },
+                    address: { type: 'string', example: 'Cebu City' }
+                }, ['name', 'contact_no']),
+                responses: { 200: R('Agent updated'), 400: R('Invalid input'), 404: R('Agent not found or archived'), 409: R('Contact number already used'), ...std }
+            },
+            delete: {
+                summary: 'PERMANENTLY delete one archived agent',
+                description: ADMIN + ' Blocked while the agent has sales or assigned clients.',
+                tags: ['Admin'], parameters: [idParam()],
+                responses: { 200: R('Deleted'), 400: R('Not archived, or still used'), 404: R('Not found'), ...std }
+            }
+        },
+        '/api/agents/pending': {
+            get: {
+                summary: 'List agents waiting for approval',
+                description: ADMIN,
+                tags: ['Agents'],
+                responses: { 200: R('Pending agents'), ...std }
             }
         },
         '/api/agents/archived': {
@@ -274,6 +434,34 @@ const swaggerDocument = {
                 description: STAFF,
                 tags: ['Agents'],
                 responses: { 200: R('Archived agents'), ...std }
+            }
+        },
+        '/api/agents/{id}/approve': {
+            put: {
+                summary: 'Approve a pending agent',
+                description: ADMIN,
+                tags: ['Agents'],
+                parameters: [idParam()],
+                responses: { 200: R('Approved'), 400: R('Not found or not pending'), ...std }
+            }
+        },
+        '/api/agents/{id}/reject': {
+            put: {
+                summary: 'Reject a pending agent',
+                description: ADMIN,
+                tags: ['Agents'],
+                parameters: [idParam()],
+                responses: { 200: R('Rejected'), 400: R('Not found or not pending'), ...std }
+            }
+        },
+        '/api/agents/{id}/password': {
+            put: {
+                summary: 'Set a new password for an agent',
+                description: ADMIN,
+                tags: ['Agents'],
+                parameters: [idParam()],
+                requestBody: obj({ password: { type: 'string', example: 'newpass123', description: '8 to 72 characters' } }, ['password']),
+                responses: { 200: R('Password set'), 400: R('Invalid password or agent'), ...std }
             }
         },
         '/api/agents/{id}/archive': {
@@ -346,15 +534,15 @@ const swaggerDocument = {
         '/api/payments': {
             post: {
                 summary: 'Record a client payment',
-                description: STAFF,
+                description: STAFF + ' Schedule id is optional (leave it out for an advance payment).',
                 tags: ['Financials'],
                 requestBody: obj({
                     sale_id: { type: 'integer', example: 1 },
                     schedule_id: { type: 'integer', example: 1 },
                     amount: { type: 'number', example: 100000 },
                     account_id: { type: 'integer', example: 2 }
-                }, ['sale_id', 'schedule_id', 'amount', 'account_id']),
-                responses: { 200: R('Payment recorded'), ...std }
+                }, ['sale_id', 'amount', 'account_id']),
+                responses: { 200: R('Payment recorded'), 400: R('Rule broken (e.g. overpayment)'), ...std }
             },
             get: {
                 summary: 'List payments',
@@ -372,7 +560,7 @@ const swaggerDocument = {
                     payment_id: { type: 'integer', example: 1 },
                     reason: { type: 'string', example: 'Wrong amount entered' }
                 }, ['payment_id', 'reason']),
-                responses: { 200: R('Payment reversed'), ...std }
+                responses: { 200: R('Payment reversed'), 400: R('Rule broken'), ...std }
             }
         },
         '/api/expenses': {
@@ -381,12 +569,12 @@ const swaggerDocument = {
                 description: STAFF,
                 tags: ['Financials'],
                 requestBody: obj({
-                    category: { type: 'string', example: 'Office' },
+                    category: { type: 'string', enum: ['salary', 'commission', 'operational'], example: 'operational' },
                     amount: { type: 'number', example: 20000 },
                     description: { type: 'string', example: 'Supplies' },
                     account_id: { type: 'integer', example: 1 }
                 }, ['category', 'amount', 'account_id']),
-                responses: { 200: R('Expense recorded'), ...std }
+                responses: { 200: R('Expense recorded'), 400: R('Rule broken'), ...std }
             },
             get: {
                 summary: 'List expenses',
@@ -397,10 +585,18 @@ const swaggerDocument = {
         },
         '/api/ledger/balances': {
             get: {
-                summary: 'Cash on hand vs cash in bank',
+                summary: 'Cash on hand vs cash in bank (with current balance)',
                 description: STAFF,
                 tags: ['Financials'],
                 responses: { 200: R('Current balances'), ...std }
+            }
+        },
+        '/api/ledger/accounts': {
+            get: {
+                summary: 'List cash accounts (id and name, for dropdowns)',
+                description: STAFF,
+                tags: ['Financials'],
+                responses: { 200: R('Cash accounts'), ...std }
             }
         },
 
@@ -411,25 +607,33 @@ const swaggerDocument = {
                 description: STAFF,
                 tags: ['Documents'],
                 parameters: [idParam('sale_id')],
-                responses: { 200: R('Documents'), ...std }
+                responses: { 200: R('Documents'), 400: R('Invalid sale id'), ...std }
             }
         },
         '/api/documents/update': {
             put: {
                 summary: 'Update a document (status, location, notes)',
-                description: STAFF,
+                description: STAFF + ' Fields you leave out stay unchanged.',
                 tags: ['Documents'],
                 requestBody: obj({
                     document_id: { type: 'integer', example: 1 },
-                    status: { type: 'string', example: 'received' },
+                    status: { type: 'string', enum: ['Pending', 'In Progress', 'Complete'], example: 'In Progress' },
                     location: { type: 'string', example: 'Office cabinet 2' },
                     notes: { type: 'string', example: 'Original copy' }
                 }, ['document_id']),
-                responses: { 200: R('Document updated'), ...std }
+                responses: { 200: R('Document updated'), 400: R('Invalid id or document not found'), ...std }
             }
         },
 
         // ---------------- Reports ----------------
+        '/api/reports/summary': {
+            get: {
+                summary: 'Dashboard numbers: pending documents, schedules due in 7 days, this month expenses',
+                description: STAFF,
+                tags: ['Reports'],
+                responses: { 200: R('Summary'), ...std }
+            }
+        },
         '/api/reports/monthly-sales': {
             get: {
                 summary: 'Monthly sales report',
@@ -446,8 +650,64 @@ const swaggerDocument = {
                 responses: { 200: R('Report'), ...std }
             }
         },
+        '/api/reports/sales': {
+            get: {
+                summary: 'Detailed sales report (supports optional date range)',
+                description: STAFF,
+                tags: ['Reports'],
+                parameters: [
+                    { in: 'query', name: 'from', schema: { type: 'string', format: 'date', example: '2026-01-01' }, description: 'Start date (YYYY-MM-DD, alias: start_date)' },
+                    { in: 'query', name: 'to', schema: { type: 'string', format: 'date', example: '2026-12-31' }, description: 'End date (YYYY-MM-DD, alias: end_date)' }
+                ],
+                responses: { 200: R('Sales rows and totals summary'), ...std }
+            }
+        },
+        '/api/reports/collections': {
+            get: {
+                summary: 'Collections / payments report (supports optional date range)',
+                description: STAFF,
+                tags: ['Reports'],
+                parameters: [
+                    { in: 'query', name: 'from', schema: { type: 'string', format: 'date', example: '2026-01-01' }, description: 'Start date (YYYY-MM-DD, alias: start_date)' },
+                    { in: 'query', name: 'to', schema: { type: 'string', format: 'date', example: '2026-12-31' }, description: 'End date (YYYY-MM-DD, alias: end_date)' }
+                ],
+                responses: { 200: R('Payment rows and total collected summary'), ...std }
+            }
+        },
+        '/api/reports/expenses': {
+            get: {
+                summary: 'Expenses report (supports optional date range)',
+                description: STAFF,
+                tags: ['Reports'],
+                parameters: [
+                    { in: 'query', name: 'from', schema: { type: 'string', format: 'date', example: '2026-01-01' }, description: 'Start date (YYYY-MM-DD, alias: start_date)' },
+                    { in: 'query', name: 'to', schema: { type: 'string', format: 'date', example: '2026-12-31' }, description: 'End date (YYYY-MM-DD, alias: end_date)' }
+                ],
+                responses: { 200: R('Expense rows and total expenses summary'), ...std }
+            }
+        },
+        '/api/reports/inventory': {
+            get: {
+                summary: 'Property inventory report',
+                description: STAFF,
+                tags: ['Reports'],
+                responses: { 200: R('Active properties with photo counts and inventory summary'), ...std }
+            }
+        },
 
         // ---------------- Admin ----------------
+        '/api/admin/audit-logs': {
+            get: {
+                summary: 'List paginated audit logs',
+                description: ADMIN,
+                tags: ['Admin'],
+                parameters: [
+                    { in: 'query', name: 'page', schema: { type: 'integer', default: 1 } },
+                    { in: 'query', name: 'limit', schema: { type: 'integer', default: 50, maximum: 200 } }
+                ],
+                responses: { 200: R('Paginated audit.change_log entries'), ...std }
+            }
+        },
         '/api/admin/purge-archive': {
             post: {
                 summary: 'PERMANENTLY delete all archived records',
@@ -458,8 +718,7 @@ const swaggerDocument = {
             }
         },
 
-        
-                // ---------------- Admin: permanent delete of ONE archived record ----------------
+        // ---------------- Admin: permanent delete of ONE archived record ----------------
         '/api/sales/{id}': {
             delete: {
                 summary: 'PERMANENTLY delete one archived sale',
@@ -469,17 +728,22 @@ const swaggerDocument = {
             }
         },
         '/api/clients/{id}': {
+            put: {
+                summary: 'Update a client (name, contact, address, assigned agent)',
+                description: STAFF + ' Leave assigned_agent_id out to keep the current agent, or send null to clear it. Archived clients cannot be edited.',
+                tags: ['Clients'],
+                parameters: [idParam()],
+                requestBody: obj({
+                    full_name: { type: 'string', example: 'Juan Dela Cruz' },
+                    contact_no: { type: 'string', example: '09171234567' },
+                    address: { type: 'string', example: 'Cebu City' },
+                    assigned_agent_id: { type: 'integer', nullable: true, example: 1 }
+                }, ['full_name']),
+                responses: { 200: R('Updated client'), 400: R('Rule broken'), 404: R('Client not found or archived'), ...std }
+            },
             delete: {
                 summary: 'PERMANENTLY delete one archived client',
                 description: ADMIN + ' Blocked while the client has any sale.',
-                tags: ['Admin'], parameters: [idParam()],
-                responses: { 200: R('Deleted'), 400: R('Not archived, or still used'), 404: R('Not found'), ...std }
-            }
-        },
-        '/api/agents/{id}': {
-            delete: {
-                summary: 'PERMANENTLY delete one archived agent',
-                description: ADMIN + ' Blocked while the agent has sales or assigned clients.',
                 tags: ['Admin'], parameters: [idParam()],
                 responses: { 200: R('Deleted'), 400: R('Not archived, or still used'), 404: R('Not found'), ...std }
             }

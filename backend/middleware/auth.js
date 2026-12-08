@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { checkIfTokenBlacklisted } = require('../config/db');
+const { checkIfTokenBlacklisted, isAgentActive } = require('../config/db');
 
 function build(allowedRoles) {
     return async function requireAuth(req, res, next) {
@@ -15,12 +15,29 @@ function build(allowedRoles) {
                 return res.status(401).json({ error: 'Token has been logged out. Please log in again.' });
             }
         } catch (err) {
-            return res.status(401).json({ error: 'Invalid or expired token' });
+            console.error('[AUTH]', err.name, err.message);
+            if (['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(err.name)) {
+                return res.status(401).json({ error: 'Invalid or expired token' });
+            }
+            return res.status(503).json({ error: 'Service temporarily unavailable. Please try again.' });
         }
 
         // 3. Is this role allowed on this route?
         if (allowedRoles && !allowedRoles.includes(decoded.role)) {
             return res.status(403).json({ error: 'You do not have permission to access this.' });
+        }
+
+        // 4. Agents must still be approved
+        if (decoded.role === 'agent') {
+            try {
+                if (!(await isAgentActive(Number(decoded.agent_id)))) {
+                    return res.status(401).json({ error: 'Your account is not active. Please log in again.' });
+                }
+            } catch (err) {
+                console.error('[AUTH agent check]', err.message);
+                return res.status(503).json({ error: 'Service temporarily unavailable.' });
+            }
+            req.agentId = decoded.agent_id;
         }
 
         req.role = decoded.role;
