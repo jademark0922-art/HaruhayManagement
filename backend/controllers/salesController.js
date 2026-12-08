@@ -140,6 +140,54 @@ exports.restoreSale = async (req, res) => {
     }
 };
 
+// Reverse an accidental sale: archive the sale and return its property to available status
+exports.reverseSale = async (req, res) => {
+    if (!['admin', 'treasurer'].includes(req.role)) {
+        return res.status(403).json({ error: 'Only Admin or Treasurer can reverse sales.' });
+    }
+
+    const saleId = parsePositiveInt(req.params.id ?? req.body?.sale_id);
+    if (!saleId) {
+        return res.status(400).json({ error: 'Invalid sale id.' });
+    }
+
+    try {
+        const saleResult = await executeSecureQuery(
+            req.role,
+            `SELECT id, property_id FROM app.sales WHERE id = $1`,
+            [saleId]
+        );
+
+        if (saleResult.rows.length === 0) {
+            return res.status(404).json({ error: 'Sale not found.' });
+        }
+
+        const propertyId = parsePositiveInt(saleResult.rows[0].property_id);
+
+        await executeSecureQuery(
+            req.role,
+            `CALL app.sp_archive_sale($1)`,
+            [saleId]
+        );
+
+        if (propertyId) {
+            await executeSecureQuery(
+                req.role,
+                `UPDATE app.properties SET status = 'available', is_archived = FALSE WHERE id = $1`,
+                [propertyId]
+            );
+        }
+
+        res.json({
+            message: 'Sale reversed (archived) and property set back to available.',
+            sale_id: saleId,
+            property_id: propertyId,
+        });
+    } catch (err) {
+        sendError(res, err);
+    }
+};
+
 // 3. Get the specific remaining balance for a client's sale
 exports.getClientBalance = async (req, res) => {
     if (!['admin', 'treasurer'].includes(req.role)) {

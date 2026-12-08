@@ -16,6 +16,9 @@ const SearchIcon = () => (
 const ArchiveIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
 );
+const RotateCcwIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+);
 const CloseIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
 );
@@ -28,6 +31,13 @@ const SALE_DOCUMENT_TYPES = [
   'Land Title Transfer',
   'Tax Declaration',
 ];
+
+const getPropertyId = (prop, fallbackIdx = null) => {
+  if (!prop) return null;
+  const raw = prop.id ?? prop.property_id ?? (fallbackIdx !== null ? fallbackIdx + 1 : null);
+  const num = Number(raw);
+  return Number.isInteger(num) && num > 0 ? num : null;
+};
 
 const usePagination = (items, page, setPage, pageSize = PAGE_SIZE) => {
   const totalItems = Array.isArray(items) ? items.length : 0;
@@ -137,6 +147,7 @@ export default function Sales() {
   const [archivedSalesPage, setArchivedSalesPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
+  const [reversingSaleId, setReversingSaleId] = useState(null);
   const [error, setError] = useState(null);
   const [modalType, setModalType] = useState(null); // 'sale_create' | 'archived_sales'
   const [noticeModal, setNoticeModal] = useState(null);
@@ -221,7 +232,7 @@ export default function Sales() {
     const targetId = Number(saleSelectedPropertyId);
     return (
       availablePropertiesForSale.find(
-        (p, idx) => Number(p.id ?? p.property_id ?? idx + 1) === targetId
+        (p, idx) => getPropertyId(p, idx) === targetId
       ) || null
     );
   }, [availablePropertiesForSale, saleSelectedPropertyId]);
@@ -394,7 +405,7 @@ export default function Sales() {
 
     const activeResv = reservationsByPropertyId.get(propertyId);
     const matchedProp = availablePropertiesForSale.find(
-      (p, idx) => Number(p.id ?? p.property_id ?? idx + 1) === propertyId
+      (p, idx) => getPropertyId(p, idx) === propertyId
     );
     const propIsReserved =
       Boolean(activeResv) ||
@@ -457,6 +468,33 @@ export default function Sales() {
     }
   };
 
+  const handleReverseSale = (sale) => {
+    const idVal = sale.sale_id ?? sale.id;
+    const saleCode = `SL-${String(idVal).padStart(4, '0')}`;
+    const propLabel = sale.property_title || sale.title_no || 'the associated property';
+
+    askConfirm(
+      'Reverse Sale',
+      `Reverse ${saleCode}${sale.client_name ? ` for ${sale.client_name}` : ''}? This will archive the sale and set ${propLabel} back to Available.`,
+      async () => {
+        setReversingSaleId(idVal);
+        try {
+          await axiosClient.post(`/sales/${idVal}/reverse`);
+          await fetchSalesData();
+          showNotice(
+            'Sale Reversed',
+            `${saleCode} has been reversed (archived) and ${propLabel} is now set back to Available.`
+          );
+        } catch (err) {
+          showNotice('Reverse Failed', formatApiError(err, 'Unable to reverse sale.'));
+        } finally {
+          setReversingSaleId(null);
+        }
+      },
+      'Reverse Sale'
+    );
+  };
+
   const handleArchiveSale = (sale) => {
     const idVal = sale.sale_id ?? sale.id;
     askConfirm(
@@ -485,6 +523,31 @@ export default function Sales() {
 
   return (
     <div>
+      <style>{`
+        .tr-btn-warn {
+          background: #fef3c7;
+          color: #92400e;
+          border: 1px solid #fcd34d;
+          padding: 6px 12px;
+          border-radius: 6px;
+          font-weight: 600;
+          cursor: pointer;
+          font-family: inherit;
+          font-size: 13px;
+          transition: background 0.2s;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .tr-btn-warn:hover:not(:disabled) {
+          background: #fde68a;
+        }
+        .tr-btn-warn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+      `}</style>
+
       <header className="tr-header">
         <div className="tr-subtitle">Transactions &amp; Contracts</div>
         <h1 className="tr-title">Sales</h1>
@@ -598,28 +661,46 @@ export default function Sales() {
                   </td>
                 </tr>
               ) : (
-                paginatedSales.pageItems.map((sale) => (
-                  <tr key={sale.sale_id ?? sale.id}>
-                    <td>SL-{String(sale.sale_id ?? sale.id).padStart(4, '0')}</td>
-                    <td style={{ fontWeight: 600 }}>{sale.client_name || '—'}</td>
-                    <td>{sale.property_title || sale.title_no || '—'}</td>
-                    <td>{sale.agent_name || '—'}</td>
-                    <td>{sale.staff_name || '—'}</td>
-                    <td>{formatDate(sale.sale_date ?? sale.created_at ?? sale.date)}</td>
-                    <td>{formatPrice(sale.sale_price)}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="tr-btn-danger"
-                        onClick={() => handleArchiveSale(sale)}
-                        title="Archive Sale"
-                      >
-                        <ArchiveIcon />
-                        <span>Archive</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                paginatedSales.pageItems.map((sale) => {
+                  const idVal = sale.sale_id ?? sale.id;
+                  const isReversing = reversingSaleId === idVal;
+
+                  return (
+                    <tr key={idVal}>
+                      <td>SL-{String(idVal).padStart(4, '0')}</td>
+                      <td style={{ fontWeight: 600 }}>{sale.client_name || '—'}</td>
+                      <td>{sale.property_title || sale.title_no || '—'}</td>
+                      <td>{sale.agent_name || '—'}</td>
+                      <td>{sale.staff_name || '—'}</td>
+                      <td>{formatDate(sale.sale_date ?? sale.created_at ?? sale.date)}</td>
+                      <td>{formatPrice(sale.sale_price)}</td>
+                      <td>
+                        <div className="tr-btn-group">
+                          <button
+                            type="button"
+                            className="tr-btn-warn"
+                            disabled={isReversing}
+                            onClick={() => handleReverseSale(sale)}
+                            title="Reverse Sale"
+                          >
+                            <RotateCcwIcon />
+                            <span>{isReversing ? 'Reversing...' : 'Reverse'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="tr-btn-danger"
+                            disabled={isReversing}
+                            onClick={() => handleArchiveSale(sale)}
+                            title="Archive Sale"
+                          >
+                            <ArchiveIcon />
+                            <span>Archive</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -652,7 +733,7 @@ export default function Sales() {
                   >
                     <option value="">Select Property...</option>
                     {availablePropertiesForSale.map((p, idx) => {
-                      const pId = p.id ?? p.property_id ?? idx + 1;
+                      const pId = getPropertyId(p, idx);
                       const pPrice = p.asking_price ?? p.price;
                       const resv = reservationsByPropertyId.get(Number(pId));
                       return (

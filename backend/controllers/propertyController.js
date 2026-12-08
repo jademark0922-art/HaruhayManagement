@@ -42,13 +42,6 @@ async function uploadBufferToSupabaseStorage(file) {
     return `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/public/${bucket}/${objectKey}`;
 }
 
-const STATUSES = ['available', 'reserved', 'sold'];
-
-// Photos of each property, returned as a JSON array inside the same row
-const PHOTOS = `COALESCE(
-    (SELECT json_agg(json_build_object('id', ph.id, 'file_url', ph.file_url, 'caption', ph.caption) ORDER BY ph.id)
-       FROM app.property_photos ph WHERE ph.property_id = p.id),
-    '[]'::json) AS photos`;
 
 exports.createProperty = async (req, res) => {
     if (!['admin', 'treasurer'].includes(req.role)) {
