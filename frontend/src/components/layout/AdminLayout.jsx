@@ -14,7 +14,7 @@ const NAV_ITEMS = [
   { to: '/admin/sales', label: 'Sales', icon: 'calendar' },
   { to: '/admin/staff', label: 'Staff', icon: 'badge' },
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'audit' },
-  { to: '/admin/archived-data', label: 'Archived Data', icon: 'archive' },
+  { to: '/admin/reports', label: 'Reports', icon: 'chart' },
 ];
 
 const DEVELOPERS = [
@@ -155,6 +155,44 @@ export default function AdminLayout() {
 
   return (
     <div className="admin-dashboard-wrapper">
+      <style>{`
+        .ad-corner-btn.ad-summary-btn {
+          background-color: #118249;
+          color: #ffffff;
+          border: 1px solid #118249;
+          border-radius: 7px;
+          font-weight: 700;
+          box-shadow: 0 3px 8px rgba(17, 130, 73, 0.22);
+          transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+        }
+        .ad-corner-btn.ad-summary-btn:hover {
+          background-color: #0d693a;
+          border-color: #0d693a;
+          color: #ffffff;
+          box-shadow: 0 5px 12px rgba(17, 130, 73, 0.28);
+        }
+        .ad-corner-btn.ad-summary-btn:active {
+          transform: translateY(1px);
+        }
+
+        .ad-corner-btn.ad-archived-btn {
+          background-color: #ffffff;
+          color: #118249;
+          border: 1px solid #d6dfd4;
+          border-radius: 8px;
+          font-weight: 600;
+          text-decoration: none;
+          box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+          transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+        }
+        .ad-corner-btn.ad-archived-btn:hover,
+        .ad-corner-btn.ad-archived-btn.active {
+          background-color: #f3faf5;
+          border-color: #118249;
+          color: #0d693a;
+        }
+      `}</style>
+
       <nav className="ad-navbar" style={{ position: 'sticky', top: 0, zIndex: 40 }}>
         <div className="ad-nav-left">
           <button
@@ -175,17 +213,30 @@ export default function AdminLayout() {
         <div className="ad-nav-right">
           <button
             type="button"
-            className="ad-corner-btn"
-            onClick={() => navigate('/admin/reports')}
-            title="Reports & Summary"
+            className="ad-corner-btn ad-summary-btn"
+            onClick={() => navigate('/admin/summary')}
+            title="Summary"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="20" x2="18" y2="10" />
               <line x1="12" y1="20" x2="12" y2="4" />
               <line x1="6" y1="20" x2="6" y2="14" />
             </svg>
-            <span>Reports &amp; Summary</span>
+            <span>Summary</span>
           </button>
+
+          <NavLink
+            to="/admin/archived-data"
+            className={({ isActive }) => `ad-corner-btn ad-archived-btn${isActive ? ' active' : ''}`}
+            title="Archived Data"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="21 8 21 21 3 21 3 8" />
+              <rect x="1" y="3" width="22" height="5" />
+              <line x1="10" y1="12" x2="14" y2="12" />
+            </svg>
+            <span>Archived Data</span>
+          </NavLink>
 
           <button
             type="button"

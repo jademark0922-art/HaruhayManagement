@@ -18,7 +18,7 @@ import Staff from '../pages/personel/Staff';
 import Reports from '../pages/personel/Reports';
 import AdminLayout from '../components/layout/AdminLayout';
 import AdminDashboardPage from '../pages/personel/admin/AdminDashboard';
-import ReportsSummary from '../pages/personel/admin/ReportsSummary';
+import Summary from '../pages/personel/admin/Summary';
 import AuditLogs from '../pages/personel/admin/AuditLogs';
 import ArchivedData from '../pages/personel/admin/ArchivedData';
 import DangerZone from '../pages/personel/admin/DangerZone';
@@ -67,7 +67,8 @@ export default function AppRoutes() {
           <Route path="properties" element={<Properties />} />
           <Route path="sales" element={<Sales />} />
           <Route path="staff" element={<Staff />} />
-          <Route path="reports" element={<ReportsSummary />} />
+          <Route path="summary" element={<Summary />} />
+          <Route path="reports" element={<Reports />} />
           <Route path="audit-logs" element={<AuditLogs />} />
           <Route path="archived-data" element={<ArchivedData />} />
           <Route path="danger-zone" element={<DangerZone />} />

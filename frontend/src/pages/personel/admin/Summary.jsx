@@ -207,7 +207,7 @@ function ExpenseBreakdownChart({ expenses = [] }) {
   );
 }
 
-export default function ReportsSummary() {
+export default function Summary() {
   const [salesTrend, setSalesTrend] = useState([]);
   const [agentCommissions, setAgentCommissions] = useState([]);
   const [ledgerBalances, setLedgerBalances] = useState([]);

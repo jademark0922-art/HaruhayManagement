@@ -281,6 +281,7 @@ function validateSignup({
 export default function LoginPage({
   logoSrc = defaultLogoImg,
   backgroundSrc = defaultBgImg,
+  bgObjectPosition = '50% 25%',
   taglineLines = ['WHERE DREAMS FIND HOME.'],
   initialMode = 'login',
 }) {
@@ -477,8 +478,8 @@ export default function LoginPage({
         }
 
         @keyframes hr-bg-drift {
-          from { transform: scale(1)    translate3d(0, 0, 0); }
-          to   { transform: scale(1.06) translate3d(-1.2%, -1%, 0); }
+          from { transform: scale(1); }
+          to   { transform: scale(1.06); }
         }
 
         @keyframes hr-fade {
@@ -531,6 +532,9 @@ export default function LoginPage({
           position: fixed;
           inset: 0;
           z-index: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
           overflow: hidden;
           pointer-events: none;
         }
@@ -538,10 +542,12 @@ export default function LoginPage({
         .hr-hero-bg {
           position: absolute;
           inset: 0;
+          margin: auto;
           width: 100%;
           height: 100%;
           object-fit: cover;
-          object-position: center;
+          object-position: ${bgObjectPosition};
+          transform-origin: ${bgObjectPosition};
           display: block;
           will-change: transform;
           animation:

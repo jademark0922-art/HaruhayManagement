@@ -85,6 +85,26 @@ export default function TreasurerLayout() {
 
   return (
     <div className="treasurer-dashboard-wrapper">
+      <style>{`
+        html,
+        body,
+        .treasurer-dashboard-wrapper,
+        .tr-sidebar,
+        .tr-sidebar-nav,
+        .tr-main {
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+        }
+        html::-webkit-scrollbar,
+        body::-webkit-scrollbar,
+        .treasurer-dashboard-wrapper::-webkit-scrollbar,
+        .tr-sidebar::-webkit-scrollbar,
+        .tr-sidebar-nav::-webkit-scrollbar,
+        .tr-main::-webkit-scrollbar {
+          display: none;
+        }
+      `}</style>
+
       {/* TOP NAVBAR */}
       <nav className="tr-navbar" style={{ position: 'sticky', top: 0, zIndex: 40 }}>
         <div className="tr-nav-left">
@@ -129,43 +149,73 @@ export default function TreasurerLayout() {
         <aside
           className={`tr-sidebar ${sidebarOpen ? 'open' : ''}`}
           style={{
+            boxSizing: 'border-box',
             position: 'sticky',
             top: '64px',
             height: 'calc(100vh - 64px)',
+            maxHeight: 'calc(100dvh - 64px)',
             display: 'flex',
             flexDirection: 'column',
+            justifyContent: 'space-between',
             flexShrink: 0,
+            overflow: 'hidden',
           }}
         >
-          <div className="tr-sidebar-profile-wrap">
-            <div className="tr-profile tr-sidebar-profile">
-              <div className="tr-avatar">{profileInitials || '?'}</div>
-              <div className="tr-user-info">
-                <span className="tr-user-name">{fullProfileName || 'Treasurer'}</span>
-                <span className="tr-user-role">Treasurer</span>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              flex: 1,
+              minHeight: 0,
+              overflow: 'hidden',
+            }}
+          >
+            <div className="tr-sidebar-profile-wrap" style={{ flexShrink: 0 }}>
+              <div className="tr-profile tr-sidebar-profile">
+                <div className="tr-avatar">{profileInitials || '?'}</div>
+                <div className="tr-user-info">
+                  <span className="tr-user-name">{fullProfileName || 'Treasurer'}</span>
+                  <span className="tr-user-role">Treasurer</span>
+                </div>
               </div>
             </div>
+
+            <div className="tr-sidebar-label" style={{ flexShrink: 0 }}>Navigation</div>
+            <nav
+              className="tr-sidebar-nav"
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+              }}
+            >
+              {NAV_ITEMS.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) => `tr-sidebar-link ${isActive ? 'active' : ''}`}
+                >
+                  <NavIcon name={item.icon} />
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </nav>
           </div>
 
-          <div className="tr-sidebar-label">Navigation</div>
-          <nav className="tr-sidebar-nav" style={{ flex: 1, overflowY: 'auto' }}>
-            {NAV_ITEMS.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                onClick={() => setSidebarOpen(false)}
-                className={({ isActive }) => `tr-sidebar-link ${isActive ? 'active' : ''}`}
-              >
-                <NavIcon name={item.icon} />
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
-          </nav>
-
-          <div className="tr-sidebar-footer">
+          <div
+            className="tr-sidebar-footer"
+            style={{
+              boxSizing: 'border-box',
+              flexShrink: 0,
+              marginTop: 0,
+              padding: '10px 12px',
+            }}
+          >
             <button
               type="button"
               className="tr-signout tr-sidebar-signout"
+              style={{ margin: 0, width: '100%' }}
               onClick={() => {
                 setSidebarOpen(false);
                 signOut();
