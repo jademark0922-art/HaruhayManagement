@@ -1,4 +1,4 @@
-const { executeSecureQuery } = require('../config/db');
+const staffRepository = require('../repositories/staffRepository');
 const { parsePositiveInt, isNonEmptyString, sendError } = require('../utils/validation');
 
 // Create a staff member (admin or treasurer, enforced in the routes)
@@ -11,12 +11,8 @@ exports.createStaff = async (req, res) => {
     const position = typeof req.body?.position === 'string' ? req.body.position.trim() || null : null;
 
     try {
-        const result = await executeSecureQuery(
-            req.role,
-            `INSERT INTO app.staff (full_name, contact_no, position) VALUES ($1, $2, $3) RETURNING *`,
-            [full_name, contact_no, position]
-        );
-        res.status(201).json({ message: 'Staff member created!', staff: result.rows[0] });
+        const staff = await staffRepository.createStaff(req.role, full_name, contact_no, position);
+        res.status(201).json({ message: 'Staff member created!', staff });
     } catch (err) { sendError(res, err); }
 };
 
@@ -36,36 +32,28 @@ exports.updateStaff = async (req, res) => {
     const position = typeof req.body?.position === 'string' ? req.body.position.trim() || null : null;
 
     try {
-        const result = await executeSecureQuery(
-            req.role,
-            `UPDATE app.staff
-             SET full_name = $1, contact_no = $2, position = $3
-             WHERE id = $4
-             RETURNING *`,
-            [full_name, contact_no, position, id]
-        );
-
-        if (result.rows.length === 0) {
+        const staff = await staffRepository.updateStaff(req.role, id, full_name, contact_no, position);
+        if (!staff) {
             return res.status(404).json({ error: 'Staff member not found.' });
         }
 
-        res.json({ message: 'Staff member updated!', staff: result.rows[0] });
+        res.json({ message: 'Staff member updated!', staff });
     } catch (err) { sendError(res, err); }
 };
 
 // Active staff
 exports.getStaff = async (req, res) => {
     try {
-        const result = await executeSecureQuery(req.role, `SELECT * FROM app.staff WHERE is_archived = FALSE ORDER BY full_name`);
-        res.json(result.rows);
+        const rows = await staffRepository.getStaff(req.role);
+        res.json(rows);
     } catch (err) { sendError(res, err); }
 };
 
 // Archived staff
 exports.getArchivedStaff = async (req, res) => {
     try {
-        const result = await executeSecureQuery(req.role, `SELECT * FROM app.staff WHERE is_archived = TRUE ORDER BY full_name`);
-        res.json(result.rows);
+        const rows = await staffRepository.getArchivedStaff(req.role);
+        res.json(rows);
     } catch (err) { sendError(res, err); }
 };
 
@@ -73,7 +61,7 @@ exports.archiveStaff = async (req, res) => {
     const id = parsePositiveInt(req.params.id);
     if (!id) return res.status(400).json({ error: 'Invalid staff id' });
     try {
-        await executeSecureQuery(req.role, `CALL app.sp_archive_staff($1)`, [id]);
+        await staffRepository.archiveStaff(req.role, id);
         res.json({ message: 'Staff member archived.' });
     } catch (err) { sendError(res, err); }
 };
@@ -82,7 +70,7 @@ exports.restoreStaff = async (req, res) => {
     const id = parsePositiveInt(req.params.id);
     if (!id) return res.status(400).json({ error: 'Invalid staff id' });
     try {
-        await executeSecureQuery(req.role, `CALL app.sp_restore_staff($1)`, [id]);
+        await staffRepository.restoreStaff(req.role, id);
         res.json({ message: 'Staff member restored.' });
     } catch (err) { sendError(res, err); }
 };

@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { executeSecureQuery } = require('../config/db');
+const agentAuthRepository = require('../repositories/agentAuthRepository');
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);   // keeps login timing the same for unknown numbers
 const digits = (s) => String(s).replace(/\D/g, '');
@@ -18,8 +18,7 @@ exports.signup = async (req, res) => {
     }
     try {
         const hash = await bcrypt.hash(password, 10);
-        await executeSecureQuery('anonymous', `CALL app.sp_agent_signup($1, $2, $3, $4)`,
-            [name.trim(), address.trim(), contact_no.trim(), hash]);
+        await agentAuthRepository.signupAgent(name.trim(), address.trim(), contact_no.trim(), hash);
         res.status(201).json({ message: 'Sign up received. Please wait for the admin to approve your account.' });
     } catch (err) {
         res.status(err.status || 500).json({ error: err.message });
@@ -32,8 +31,7 @@ exports.login = async (req, res) => {
     if (!str(contact_no, 30) || typeof password !== 'string' || password.length === 0 || password.length > 200) return bad();
 
     try {
-        const r = await executeSecureQuery('anonymous', `SELECT * FROM app.fn_agent_for_login($1)`, [contact_no]);
-        const agent = r.rows[0];
+        const agent = await agentAuthRepository.findAgentForLogin(contact_no);
         const ok = await bcrypt.compare(password, agent?.password_hash || DUMMY_HASH);
         if (!agent || !agent.password_hash || !ok) return bad();
 

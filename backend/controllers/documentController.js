@@ -1,16 +1,12 @@
-const { executeSecureQuery } = require('../config/db');
+const documentRepository = require('../repositories/documentRepository');
 
 // Get all documents for a specific sale
 exports.getDocumentsBySale = async (req, res) => {
     const sale_id = parseInt(req.params.sale_id);
     if (!Number.isInteger(sale_id)) return res.status(400).json({ error: 'Invalid sale id' });
     try {
-        const result = await executeSecureQuery(
-            req.role,
-            `SELECT * FROM app.documents WHERE sale_id = $1 ORDER BY id ASC`,
-            [sale_id]
-        );
-        res.json(result.rows);
+        const rows = await documentRepository.getDocumentsBySale(req.role, sale_id);
+        res.json(rows);
     } catch (err) {
         res.status(err.status || 500).json({ error: err.message });
     }
@@ -24,10 +20,12 @@ exports.updateDocument = async (req, res) => {
     const { status, location, notes } = req.body;
 
     try {
-        await executeSecureQuery(
+        await documentRepository.updateDocument(
             req.role,
-            `CALL app.sp_update_document($1, $2, $3, $4)`,
-            [document_id, status ?? null, location ?? null, notes ?? null]
+            document_id,
+            status ?? null,
+            location ?? null,
+            notes ?? null
         );
         res.json({ message: 'Document updated successfully!' });
     } catch (err) {

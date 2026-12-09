@@ -1,4 +1,4 @@
-const { executeSecureQuery } = require('../config/db');
+const paymentRepository = require('../repositories/paymentRepository');
 const { parsePositiveInt, parsePositiveNumber, isNonEmptyString, sendError } = require('../utils/validation');
 
 // Record a client payment
@@ -21,11 +21,7 @@ exports.recordPayment = async (req, res) => {
     }
 
     try {
-        await executeSecureQuery(
-            req.role,
-            `CALL app.sp_record_payment($1, $2, $3, $4)`,
-            [sale_id, schedule_id, amount, account_id]
-        );
+        await paymentRepository.recordPayment(req.role, sale_id, schedule_id, amount, account_id);
         res.json({ message: 'Payment recorded and posted to ledger!' });
     } catch (err) {
         sendError(res, err);
@@ -35,8 +31,8 @@ exports.recordPayment = async (req, res) => {
 // View all payments
 exports.getPayments = async (req, res) => {
     try {
-        const result = await executeSecureQuery(req.role, `SELECT * FROM app.payments ORDER BY created_at DESC`);
-        res.json(result.rows);
+        const rows = await paymentRepository.getPayments(req.role);
+        res.json(rows);
     } catch (err) {
         sendError(res, err);
     }
@@ -53,31 +49,9 @@ exports.reversePayment = async (req, res) => {
     }
 
     try {
-        await executeSecureQuery(
-            req.role,
-            `CALL app.sp_reverse_payment($1, $2)`,
-            [payment_id, req.body.reason.trim()]
-        );
+        await paymentRepository.reversePayment(req.role, payment_id, req.body.reason.trim());
         res.json({ message: 'Payment reversed successfully. You can now enter the correct amount.' });
     } catch (err) {
         sendError(res, err);
-    }
-};
-
-// Reverse a mistaken payment
-exports.reversePayment = async (req, res) => {
-    if (req.role === 'agent') return res.status(403).json({ error: 'Agents cannot reverse payments' });
-    
-    const { payment_id, reason } = req.body;
-
-    try {
-        await executeSecureQuery(
-            req.role,
-            `CALL app.sp_reverse_payment($1, $2)`,
-            [payment_id, reason]
-        );
-        res.json({ message: 'Payment reversed successfully. You can now enter the correct amount.' });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
     }
 };

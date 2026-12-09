@@ -1,23 +1,5 @@
-const { executeSecureQuery } = require('../config/db');
-
-const RES_SELECT = `
-    SELECT r.id, r.property_id, p.title_no, p.area_sqm, p.location, p.asking_price, p.status AS property_status,
-           r.client_id, c.full_name AS client_name, c.contact_no AS client_contact,
-           r.agent_id, a.name AS agent_name,
-           r.status, r.reserved_by_role, r.reserved_at, r.expires_at, r.notes,
-           r.cancelled_at, r.cancelled_by_role, r.converted_sale_id
-      FROM app.reservations r
-      JOIN app.properties p ON p.id = r.property_id
-      JOIN app.clients c    ON c.id = r.client_id
-      LEFT JOIN app.agents a ON a.id = r.agent_id`;
-
-const parsePositiveId = (val) => {
-    if (typeof val === 'string' && /^\d+$/.test(val.trim())) {
-        const n = Number(val.trim());
-        return Number.isSafeInteger(n) && n > 0 ? n : null;
-    }
-    return Number.isInteger(val) && val > 0 ? val : null;
-};
+const reservationRepository = require('../repositories/reservationRepository');
+const { parsePositiveInt } = require('../utils/validation');
 
 const fail = (res, err) => res.status(err.status || 500).json({ error: err.message });
 
@@ -40,11 +22,9 @@ exports.reserve = async (req, res) => {
     }
 
     try {
-        await executeSecureQuery(req.role, `CALL app.sp_reserve_property($1, $2, $3, $4, $5)`,
-            [propertyId, clientId, agentId, expiresAt, notes || null]);
-        const r = await executeSecureQuery(req.role,
-            RES_SELECT + ` WHERE r.property_id = $1 AND r.status = 'active'`, [propertyId]);
-        res.status(201).json({ message: 'Lot reserved.', reservation: r.rows[0] });
+        await reservationRepository.reserveProperty(req.role, propertyId, clientId, agentId, expiresAt, notes || null);
+        const reservation = await reservationRepository.getActiveReservationByProperty(req.role, propertyId);
+        res.status(201).json({ message: 'Lot reserved.', reservation });
     } catch (err) { fail(res, err); }
 };
 
@@ -53,7 +33,7 @@ exports.cancel = async (req, res) => {
     const propertyId = parseInt(req.params.id);
     if (!Number.isInteger(propertyId)) return res.status(400).json({ error: 'Invalid property id' });
     try {
-        await executeSecureQuery(req.role, `CALL app.sp_cancel_reservation($1)`, [propertyId]);
+        await reservationRepository.cancelReservation(req.role, propertyId);
         res.json({ message: 'Reservation cancelled. The lot is available again.' });
     } catch (err) { fail(res, err); }
 };
@@ -64,21 +44,15 @@ exports.getReservation = async (req, res) => {
     if (!Number.isInteger(propertyId)) return res.status(400).json({ error: 'Invalid property id' });
     try {
         if (req.role === 'agent') {
-            const agentId = parsePositiveId(req.agentId);
+            const agentId = parsePositiveInt(req.agentId);
             if (!agentId) return res.status(403).json({ error: 'Agent access only.' });
 
-            const r = await executeSecureQuery(
-                req.role,
-                RES_SELECT + ` WHERE r.property_id = $1 AND r.status = 'active' AND r.agent_id = $2`,
-                [propertyId, agentId],
-                agentId
-            );
-            return res.json({ reservation: r.rows[0] || null });
+            const reservation = await reservationRepository.getActiveReservationByProperty(req.role, propertyId, agentId);
+            return res.json({ reservation: reservation || null });
         }
 
-        const r = await executeSecureQuery(req.role,
-            RES_SELECT + ` WHERE r.property_id = $1 AND r.status = 'active'`, [propertyId]);
-        res.json({ reservation: r.rows[0] || null });
+        const reservation = await reservationRepository.getActiveReservationByProperty(req.role, propertyId);
+        res.json({ reservation: reservation || null });
     } catch (err) { fail(res, err); }
 };
 
@@ -90,20 +64,14 @@ exports.listReservations = async (req, res) => {
     }
     try {
         if (req.role === 'agent') {
-            const agentId = parsePositiveId(req.agentId);
+            const agentId = parsePositiveInt(req.agentId);
             if (!agentId) return res.status(403).json({ error: 'Agent access only.' });
 
-            const r = await executeSecureQuery(
-                req.role,
-                RES_SELECT + ` WHERE r.status = $1 AND r.agent_id = $2 ORDER BY r.reserved_at DESC`,
-                [status, agentId],
-                agentId
-            );
-            return res.json(r.rows);
+            const rows = await reservationRepository.listReservations(req.role, status, agentId);
+            return res.json(rows);
         }
 
-        const r = await executeSecureQuery(req.role,
-            RES_SELECT + ` WHERE r.status = $1 ORDER BY r.reserved_at DESC`, [status]);
-        res.json(r.rows);
+        const rows = await reservationRepository.listReservations(req.role, status);
+        res.json(rows);
     } catch (err) { fail(res, err); }
 };

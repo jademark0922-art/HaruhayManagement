@@ -1,4 +1,4 @@
-const { executeSecureQuery } = require('../config/db');
+const expenseRepository = require('../repositories/expenseRepository');
 const { parsePositiveInt, parsePositiveNumber, isNonEmptyString, sendError } = require('../utils/validation');
 
 // Record an expense
@@ -16,11 +16,7 @@ exports.recordExpense = async (req, res) => {
     const description = typeof req.body?.description === 'string' ? req.body.description.trim() || null : null;
 
     try {
-        await executeSecureQuery(
-            req.role,
-            `CALL app.sp_record_expense($1, $2, $3, $4)`,
-            [req.body.category.trim(), amount, description, account_id]
-        );
+        await expenseRepository.recordExpense(req.role, req.body.category.trim(), amount, description, account_id);
         res.json({ message: 'Expense recorded and posted to ledger!' });
     } catch (err) {
         sendError(res, err);
@@ -30,8 +26,8 @@ exports.recordExpense = async (req, res) => {
 // View all expenses
 exports.getExpenses = async (req, res) => {
     try {
-        const result = await executeSecureQuery(req.role, `SELECT * FROM app.expenses ORDER BY created_at DESC`);
-        res.json(result.rows);
+        const rows = await expenseRepository.getExpenses(req.role);
+        res.json(rows);
     } catch (err) {
         sendError(res, err);
     }

@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const { pool } = require('../config/db');
+const authRepository = require('../repositories/authRepository');
 
 // Access codes live in .env (never in the source code)
 const CODES = {
@@ -27,7 +27,7 @@ exports.login = (req, res) => {
     }
 
     let role = null;
-    for (const [r, secret] of Object.entries(CODES)) {   // checks all three, no early exit
+    for (const [r, secret] of Object.entries(CODES)) {   // checks all entries, no early exit
         if (matches(code, secret)) role = r;
     }
     if (!role) return res.status(401).json({ error: 'Invalid Access Code' });
@@ -47,10 +47,7 @@ exports.logout = async (req, res) => {
         }
         const expiresAt = new Date(decoded.exp * 1000);
 
-        await pool.query(
-            'INSERT INTO app.blacklisted_tokens (token, expires_at) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-            [token, expiresAt]
-        );
+        await authRepository.blacklistToken(token, expiresAt);
         res.json({ message: 'Logged out successfully' });
     } catch (err) {
         res.status(500).json({ error: 'Logout failed' });

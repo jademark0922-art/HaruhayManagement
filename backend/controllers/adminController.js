@@ -1,4 +1,4 @@
-const { executeSecureQuery } = require('../config/db');
+const adminRepository = require('../repositories/adminRepository');
 
 // Permanently deletes ARCHIVED data (sales, properties, clients, agents). Admin only.
 exports.purgeArchive = async (req, res) => {
@@ -11,14 +11,13 @@ exports.purgeArchive = async (req, res) => {
     }
 
     try {
-        const result = await executeSecureQuery(req.role, `SELECT app.fn_purge_archived() AS summary`);
-        res.json({ message: 'Archived data permanently deleted.', summary: result.rows[0].summary });
+        const summary = await adminRepository.purgeArchived(req.role);
+        res.json({ message: 'Archived data permanently deleted.', summary });
     } catch (err) {
         res.status(err.status || 500).json({ error: err.message });
     }
 };
 
-// Returns all records from audit.change_log (populated by fn_log_changes). Admin only.
 // Returns paginated records from audit.change_log (populated by fn_log_changes). Admin only.
 exports.getAuditLogs = async (req, res) => {
     if (req.role !== 'admin') {
@@ -30,13 +29,9 @@ exports.getAuditLogs = async (req, res) => {
     const offset = (page - 1) * limit;
 
     try {
-        const result = await executeSecureQuery(
-            req.role,
-            `SELECT *, COUNT(*) OVER()::int AS total_count FROM audit.change_log ORDER BY 1 DESC LIMIT $1 OFFSET $2`,
-            [limit, offset]
-        );
-        const totalCount = result.rows.length > 0 ? result.rows[0].total_count : 0;
-        const rows = result.rows.map(({ total_count, ...rest }) => rest);
+        const rawRows = await adminRepository.getAuditLogs(req.role, limit, offset);
+        const totalCount = rawRows.length > 0 ? rawRows[0].total_count : 0;
+        const rows = rawRows.map(({ total_count, ...rest }) => rest);
         res.json({ page, limit, total_count: totalCount, rows });
     } catch (err) {
         res.status(err.status || 500).json({ error: err.message });

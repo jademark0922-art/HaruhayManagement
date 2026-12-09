@@ -1,4 +1,4 @@
-const { executeSecureQuery } = require('../config/db');
+const salesRepository = require('../repositories/salesRepository');
 const { parsePositiveInt, parsePositiveNumber, isNonEmptyString, sendError } = require('../utils/validation');
 
 exports.createSale = async (req, res) => {
@@ -41,11 +41,16 @@ exports.createSale = async (req, res) => {
     }
 
     try {
-        await executeSecureQuery(
-            req.role,
-            `CALL app.sp_create_sale($1, $2, $3, $4, $5, $6, $7, $8)`,
-            [property_id, client_id, agent_id, sale_price, commission_amount, payment_type, term_months, staff_id]
-        );
+        await salesRepository.createSale(req.role, {
+            property_id,
+            client_id,
+            agent_id,
+            sale_price,
+            commission_amount,
+            payment_type,
+            term_months,
+            staff_id
+        });
         res.status(201).json({ message: 'Sale recorded successfully and schedules generated!' });
     } catch (err) {
         sendError(res, err);
@@ -61,33 +66,12 @@ exports.getSales = async (req, res) => {
                 return res.status(403).json({ error: 'Agent access only.' });
             }
 
-            const query = `
-                SELECT s.id, s.property_id, s.client_id, s.agent_id, s.sale_price, s.sale_date, s.created_at,
-                       c.full_name AS client_name, p.title_no, p.area_sqm,
-                       a.name AS agent_name
-                FROM app.sales s
-                JOIN app.clients c ON s.client_id = c.id
-                JOIN app.properties p ON s.property_id = p.id
-                LEFT JOIN app.agents a ON a.id = s.agent_id
-                WHERE s.is_archived = FALSE
-                  AND s.agent_id = $1
-            `;
-            const result = await executeSecureQuery(req.role, query, [agentId], agentId);
-            return res.json(result.rows);
+            const rows = await salesRepository.getActiveSalesByAgent(req.role, agentId);
+            return res.json(rows);
         }
 
-        const query = `
-            SELECT s.*, c.full_name as client_name, p.title_no,
-                   a.name AS agent_name, st.full_name AS staff_name
-            FROM app.sales s
-            JOIN app.clients c ON s.client_id = c.id
-            JOIN app.properties p ON s.property_id = p.id
-            LEFT JOIN app.agents a ON a.id = s.agent_id
-            LEFT JOIN app.staff st ON st.id = s.staff_id
-            WHERE s.is_archived = FALSE
-        `;
-        const result = await executeSecureQuery(req.role, query);
-        res.json(result.rows);
+        const rows = await salesRepository.getActiveSales(req.role);
+        res.json(rows);
     } catch (err) {
         sendError(res, err);
     }
@@ -96,18 +80,8 @@ exports.getSales = async (req, res) => {
 // 2. Get ONLY ARCHIVED sales (is_archived = TRUE)
 exports.getArchivedSales = async (req, res) => {
     try {
-        const query = `
-            SELECT s.*, c.full_name as client_name, p.title_no,
-                   a.name AS agent_name, st.full_name AS staff_name
-            FROM app.sales s
-            JOIN app.clients c ON s.client_id = c.id
-            JOIN app.properties p ON s.property_id = p.id
-            LEFT JOIN app.agents a ON a.id = s.agent_id
-            LEFT JOIN app.staff st ON st.id = s.staff_id
-            WHERE s.is_archived = TRUE
-        `;
-        const result = await executeSecureQuery(req.role, query);
-        res.json(result.rows);
+        const rows = await salesRepository.getArchivedSales(req.role);
+        res.json(rows);
     } catch (err) {
         sendError(res, err);
     }
@@ -118,7 +92,7 @@ exports.archiveSale = async (req, res) => {
     if (!id) return res.status(400).json({ error: 'Invalid sale id' });
 
     try {
-        await executeSecureQuery(req.role, `CALL app.sp_archive_sale($1)`, [id]);
+        await salesRepository.archiveSale(req.role, id);
         res.json({ message: 'Sale archived successfully.' });
     } catch (err) {
         sendError(res, err);
@@ -133,7 +107,7 @@ exports.restoreSale = async (req, res) => {
     const sale_id = parsePositiveInt(req.params.id ?? req.body?.sale_id);
     if (!sale_id) return res.status(400).json({ error: 'Invalid sale_id' });
     try {
-        await executeSecureQuery(req.role, `CALL app.sp_restore_sale($1)`, [sale_id]);
+        await salesRepository.restoreSale(req.role, sale_id);
         res.json({ message: 'Sale restored.' });
     } catch (err) {
         sendError(res, err);
@@ -152,30 +126,16 @@ exports.reverseSale = async (req, res) => {
     }
 
     try {
-        const saleResult = await executeSecureQuery(
-            req.role,
-            `SELECT id, property_id FROM app.sales WHERE id = $1`,
-            [saleId]
-        );
-
-        if (saleResult.rows.length === 0) {
+        const sale = await salesRepository.findSalePropertyById(req.role, saleId);
+        if (!sale) {
             return res.status(404).json({ error: 'Sale not found.' });
         }
 
-        const propertyId = parsePositiveInt(saleResult.rows[0].property_id);
-
-        await executeSecureQuery(
-            req.role,
-            `CALL app.sp_archive_sale($1)`,
-            [saleId]
-        );
+        const propertyId = parsePositiveInt(sale.property_id);
+        await salesRepository.archiveSale(req.role, saleId);
 
         if (propertyId) {
-            await executeSecureQuery(
-                req.role,
-                `UPDATE app.properties SET status = 'available', is_archived = FALSE WHERE id = $1`,
-                [propertyId]
-            );
+            await salesRepository.markPropertyAvailable(req.role, propertyId);
         }
 
         res.json({
@@ -198,28 +158,12 @@ exports.getClientBalance = async (req, res) => {
     if (!sale_id) return res.status(400).json({ error: 'Invalid sale id' });
 
     try {
-        const query = `
-            SELECT
-                s.id AS sale_id,
-                c.full_name AS client_name,
-                p.title_no AS property_title,
-                s.sale_price,
-                s.sale_price - app.fn_get_remaining_balance(s.id) AS total_paid,
-                app.fn_get_remaining_balance(s.id) AS remaining_balance,
-                app.fn_count_pending_schedules(s.id) AS pending_installments
-            FROM app.sales s
-            JOIN app.clients c ON s.client_id = c.id
-            JOIN app.properties p ON s.property_id = p.id
-            WHERE s.id = $1;
-        `;
-
-        const result = await executeSecureQuery(req.role, query, [sale_id]);
-
-        if (result.rows.length === 0) {
+        const balance = await salesRepository.getClientBalance(req.role, sale_id);
+        if (!balance) {
             return res.status(404).json({ error: 'Sale not found' });
         }
 
-        res.json(result.rows[0]);
+        res.json(balance);
     } catch (err) {
         sendError(res, err);
     }
@@ -229,13 +173,8 @@ exports.getSchedules = async (req, res) => {
     const sale_id = parsePositiveInt(req.params.sale_id);
     if (!sale_id) return res.status(400).json({ error: 'Invalid sale id' });
     try {
-        const result = await executeSecureQuery(
-            req.role,
-            `SELECT id, sale_id, due_date, amount_due, status
-               FROM app.payment_schedules WHERE sale_id = $1 ORDER BY due_date, id`,
-            [sale_id]
-        );
-        res.json(result.rows);
+        const rows = await salesRepository.getSchedulesBySale(req.role, sale_id);
+        res.json(rows);
     } catch (err) {
         sendError(res, err);
     }
