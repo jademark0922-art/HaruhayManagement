@@ -3,7 +3,7 @@ import { useState, useMemo } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import logoImg from '../../assets/images/Icon.png';
-import '../styles/treasurer.css';
+import '../../styles/treasurer.css';
 
 const PROFILE_KEY = 'treasurer_profile';
 const DEFAULT_PROFILE = { firstName: 'Treasurer', lastName: 'Account' };
