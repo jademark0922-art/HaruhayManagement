@@ -71,8 +71,21 @@ const NavIcon = ({ name }) => {
 export default function AgentLayout() {
   const { signOut, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const [showInfoModal, setShowInfoModal] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [agentProfile, setAgentProfile] = useState(null);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -114,14 +127,30 @@ export default function AgentLayout() {
     return { fullProfileName: resolvedName, profileInitials: initials };
   }, [user, agentProfile]);
 
+  const handleConfirmLogout = async () => {
+    try {
+      setIsLoggingOut(true);
+      await signOut();
+    } finally {
+      setIsLoggingOut(false);
+      setShowLogoutModal(false);
+    }
+  };
+
+  const navbarHeight = 64;
+  const sidebarWidth = 260;
+
   return (
     <div className="agent-dashboard-wrapper">
       {/* TOP NAVBAR */}
       <nav
         className="ag-navbar"
         style={{
-          position: 'sticky',
+          position: 'fixed',
           top: 0,
+          left: 0,
+          right: 0,
+          height: `${navbarHeight}px`,
           zIndex: 40,
         }}
       >
@@ -159,22 +188,36 @@ export default function AgentLayout() {
       </nav>
 
       {/* BODY: SIDEBAR + MAIN CONTENT */}
-      <div className="ag-shell" style={{ alignItems: 'flex-start' }}>
+      <div
+        className="ag-shell"
+        style={{
+          paddingTop: `${navbarHeight}px`,
+          minHeight: '100dvh',
+        }}
+      >
         {sidebarOpen && (
-          <div className="ag-sidebar-backdrop" onClick={() => setSidebarOpen(false)} />
+          <div
+            className="ag-sidebar-backdrop"
+            style={{ zIndex: 29 }}
+            onClick={() => setSidebarOpen(false)}
+          />
         )}
 
         <aside
           className={`ag-sidebar ${sidebarOpen ? 'open' : ''}`}
           style={{
-            position: 'sticky',
-            top: '64px',
-            height: 'calc(100dvh - 64px)',
-            maxHeight: 'calc(100dvh - 64px)',
+            position: 'fixed',
+            top: `${navbarHeight}px`,
+            left: 0,
+            bottom: 0,
+            width: `${sidebarWidth}px`,
+            height: `calc(100dvh - ${navbarHeight}px)`,
+            maxHeight: `calc(100dvh - ${navbarHeight}px)`,
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
             flexShrink: 0,
+            zIndex: 30,
           }}
         >
           <div className="ag-sidebar-profile-wrap" style={{ flexShrink: 0 }}>
@@ -215,7 +258,7 @@ export default function AgentLayout() {
               className="ag-signout ag-sidebar-signout"
               onClick={() => {
                 setSidebarOpen(false);
-                signOut();
+                setShowLogoutModal(true);
               }}
               title="Sign Out"
             >
@@ -229,14 +272,73 @@ export default function AgentLayout() {
           </div>
         </aside>
 
-        <main className="ag-main" style={{ flex: 1, minWidth: 0 }}>
-          <Outlet context={{ displayName: fullProfileName, initials: profileInitials }} />
+        <main
+          className="ag-main"
+          style={{
+            marginLeft: isMobile ? 0 : `${sidebarWidth}px`,
+            marginRight: 0,
+            maxWidth: 'none',
+          }}
+        >
+          <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto' }}>
+            <Outlet context={{ displayName: fullProfileName, initials: profileInitials }} />
+          </div>
         </main>
       </div>
 
+      {/* LOGOUT CONFIRMATION MODAL */}
+      {showLogoutModal && (
+        <div
+          className="ag-modal-overlay"
+          style={{ zIndex: 60 }}
+          onClick={() => !isLoggingOut && setShowLogoutModal(false)}
+        >
+          <div className="ag-modal small" onClick={(e) => e.stopPropagation()}>
+            <div className="ag-modal-header">
+              <h2 className="ag-modal-title">Confirm Sign Out</h2>
+              <button
+                type="button"
+                className="ag-modal-close"
+                disabled={isLoggingOut}
+                onClick={() => setShowLogoutModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="ag-modal-body">
+              <p className="ag-dev-intro">
+                Are you sure you want to sign out of your account?
+              </p>
+            </div>
+            <div className="ag-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button
+                type="button"
+                className="ag-btn-outline"
+                disabled={isLoggingOut}
+                onClick={() => setShowLogoutModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ag-btn-primary"
+                disabled={isLoggingOut}
+                onClick={handleConfirmLogout}
+              >
+                {isLoggingOut ? 'Signing Out...' : 'Sign Out'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* SYSTEM DEVELOPERS INFO MODAL */}
       {showInfoModal && (
-        <div className="ag-modal-overlay" onClick={() => setShowInfoModal(false)}>
+        <div
+          className="ag-modal-overlay"
+          style={{ zIndex: 60 }}
+          onClick={() => setShowInfoModal(false)}
+        >
           <div className="ag-modal small" onClick={(e) => e.stopPropagation()}>
             <div className="ag-modal-header">
               <h2 className="ag-modal-title">System Developers</h2>

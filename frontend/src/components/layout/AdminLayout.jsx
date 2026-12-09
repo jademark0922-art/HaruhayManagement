@@ -1,5 +1,5 @@
 // src/components/layout/AdminLayout.jsx
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import logoImg from '../../assets/images/Icon.png';
@@ -130,7 +130,20 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const { signOut, agentName, role, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const [showInfoModal, setShowInfoModal] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const { displayName, initials } = useMemo(() => {
     const resolvedName =
@@ -152,6 +165,19 @@ export default function AdminLayout() {
 
     return { displayName: resolvedName, initials: abbr };
   }, [agentName, user]);
+
+  const handleConfirmLogout = async () => {
+    try {
+      setIsLoggingOut(true);
+      await signOut();
+    } finally {
+      setIsLoggingOut(false);
+      setShowLogoutModal(false);
+    }
+  };
+
+  const navbarHeight = 64;
+  const sidebarWidth = 260;
 
   return (
     <div className="admin-dashboard-wrapper">
@@ -193,7 +219,17 @@ export default function AdminLayout() {
         }
       `}</style>
 
-      <nav className="ad-navbar" style={{ position: 'sticky', top: 0, zIndex: 40 }}>
+      <nav
+        className="ad-navbar"
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: `${navbarHeight}px`,
+          zIndex: 40,
+        }}
+      >
         <div className="ad-nav-left">
           <button
             type="button"
@@ -268,22 +304,39 @@ export default function AdminLayout() {
         </div>
       </nav>
 
-      <div className="ad-shell" style={{ alignItems: 'flex-start' }}>
+      <div
+        className="ad-shell"
+        style={{
+          paddingTop: `${navbarHeight}px`,
+          minHeight: '100dvh',
+        }}
+      >
         {sidebarOpen && (
-          <div className="ad-sidebar-backdrop" onClick={() => setSidebarOpen(false)} />
+          <div
+            className="ad-sidebar-backdrop"
+            style={{ zIndex: 29 }}
+            onClick={() => setSidebarOpen(false)}
+          />
         )}
 
         <aside
           className={`ad-sidebar ${sidebarOpen ? 'open' : ''}`}
           style={{
-            position: 'sticky',
-            top: '64px',
-            height: 'calc(100vh - 64px)',
-            overflowY: 'auto',
+            position: 'fixed',
+            top: `${navbarHeight}px`,
+            left: 0,
+            bottom: 0,
+            width: `${sidebarWidth}px`,
+            height: `calc(100dvh - ${navbarHeight}px)`,
+            maxHeight: `calc(100dvh - ${navbarHeight}px)`,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
             flexShrink: 0,
+            zIndex: 30,
           }}
         >
-          <div className="ad-sidebar-profile-wrap">
+          <div className="ad-sidebar-profile-wrap" style={{ flexShrink: 0 }}>
             <div className="ad-profile">
               <div className="ad-avatar">{initials}</div>
               <div className="ad-user-info">
@@ -293,8 +346,15 @@ export default function AdminLayout() {
             </div>
           </div>
 
-          <div className="ad-sidebar-label">Navigation</div>
-          <nav className="ad-sidebar-nav" style={{ flex: 1, overflowY: 'auto' }}>
+          <div className="ad-sidebar-label" style={{ flexShrink: 0 }}>Navigation</div>
+          <nav
+            className="ad-sidebar-nav"
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+            }}
+          >
             {NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
@@ -308,13 +368,13 @@ export default function AdminLayout() {
             ))}
           </nav>
 
-          <div className="ad-sidebar-footer">
+          <div className="ad-sidebar-footer" style={{ flexShrink: 0 }}>
             <button
               type="button"
               className="ad-signout"
               onClick={() => {
                 setSidebarOpen(false);
-                signOut();
+                setShowLogoutModal(true);
               }}
               title="Sign Out"
             >
@@ -328,13 +388,71 @@ export default function AdminLayout() {
           </div>
         </aside>
 
-        <main className="ad-main" style={{ flex: 1, minWidth: 0 }}>
-          <Outlet context={{ displayName }} />
+        <main
+          className="ad-main"
+          style={{
+            marginLeft: isMobile ? 0 : `${sidebarWidth}px`,
+            marginRight: 0,
+            maxWidth: 'none',
+          }}
+        >
+          <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto' }}>
+            <Outlet context={{ displayName }} />
+          </div>
         </main>
       </div>
 
+      {showLogoutModal && (
+        <div
+          className="ad-modal-overlay"
+          style={{ zIndex: 60 }}
+          onClick={() => !isLoggingOut && setShowLogoutModal(false)}
+        >
+          <div className="ad-modal small" onClick={(e) => e.stopPropagation()}>
+            <div className="ad-modal-header">
+              <h2 className="ad-modal-title">Confirm Sign Out</h2>
+              <button
+                type="button"
+                className="ad-modal-close"
+                disabled={isLoggingOut}
+                onClick={() => setShowLogoutModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="ad-modal-body">
+              <p className="ad-dev-intro">
+                Are you sure you want to sign out of your account?
+              </p>
+            </div>
+            <div className="ad-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button
+                type="button"
+                className="ad-btn-outline"
+                disabled={isLoggingOut}
+                onClick={() => setShowLogoutModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ad-btn-primary"
+                disabled={isLoggingOut}
+                onClick={handleConfirmLogout}
+              >
+                {isLoggingOut ? 'Signing Out...' : 'Sign Out'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showInfoModal && (
-        <div className="ad-modal-overlay" onClick={() => setShowInfoModal(false)}>
+        <div
+          className="ad-modal-overlay"
+          style={{ zIndex: 60 }}
+          onClick={() => setShowInfoModal(false)}
+        >
           <div className="ad-modal small" onClick={(e) => e.stopPropagation()}>
             <div className="ad-modal-header">
               <h2 className="ad-modal-title">System Developers</h2>

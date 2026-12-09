@@ -35,12 +35,6 @@ const CloseIcon = () => (
     <line x1="6" y1="6" x2="18" y2="18" />
   </svg>
 );
-const CheckCircleIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-    <polyline points="22 4 12 14.01 9 11.01" />
-  </svg>
-);
 const DownloadIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -69,11 +63,8 @@ export default function PropertyListingsPage() {
 
   const [search, setSearch] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const [soldModalSearch, setSoldModalSearch] = useState('');
-  const [modalType, setModalType] = useState(null);
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [downloadingPhoto, setDownloadingPhoto] = useState(false);
@@ -86,7 +77,12 @@ export default function PropertyListingsPage() {
         axiosClient.get('/agents/me').catch(() => ({ data: {} })),
       ]);
 
-      const activeProps = extractList(propRes).filter((p) => !p?.is_archived);
+      const activeProps = extractList(propRes).filter((p) => {
+        if (p?.is_archived) return false;
+        const propStatus = String(p?.status || '').toLowerCase();
+        return propStatus !== 'sold' && propStatus !== 'reserved';
+      });
+
       setProperties(activeProps);
       setAgentProfile(meRes?.data?.agent || null);
       setError(null);
@@ -104,7 +100,7 @@ export default function PropertyListingsPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, maxPrice, statusFilter]);
+  }, [search, maxPrice]);
 
   const greetingName = useMemo(() => {
     const rawName =
@@ -119,12 +115,15 @@ export default function PropertyListingsPage() {
     return String(user?.first_name || rawName.split(/\s+/)[0] || 'Agent').trim();
   }, [agentProfile, user]);
 
-  const baseFilteredProperties = useMemo(() => {
+  const filteredProperties = useMemo(() => {
     const parsedMax = maxPrice !== '' ? Number(maxPrice) : null;
     const hasValidMax = parsedMax !== null && Number.isFinite(parsedMax) && parsedMax >= 0;
     const searchLower = search.trim().toLowerCase();
 
     return properties.filter((prop) => {
+      const propStatus = String(prop.status || '').toLowerCase();
+      if (propStatus === 'sold' || propStatus === 'reserved') return false;
+
       const title = getPropertyTitle(prop).toLowerCase();
       const location = String(
         prop.location || getPropertyRecord(prop)?.location || ''
@@ -139,19 +138,7 @@ export default function PropertyListingsPage() {
     });
   }, [properties, search, maxPrice]);
 
-  const activeSortedProperties = useMemo(() => {
-    const statusLower = statusFilter.toLowerCase();
-    if (statusLower === 'sold') return [];
-
-    return baseFilteredProperties.filter((prop) => {
-      const propStatus = String(prop.status || '').toLowerCase();
-      if (propStatus === 'sold' || propStatus === 'reserved') return false;
-      if (statusLower === 'all') return true;
-      return propStatus === statusLower;
-    });
-  }, [baseFilteredProperties, statusFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(activeSortedProperties.length / CARDS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(filteredProperties.length / CARDS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
 
   useEffect(() => {
@@ -162,33 +149,10 @@ export default function PropertyListingsPage() {
 
   const paginatedProperties = useMemo(() => {
     const startIndex = (safeCurrentPage - 1) * CARDS_PER_PAGE;
-    return activeSortedProperties.slice(startIndex, startIndex + CARDS_PER_PAGE);
-  }, [activeSortedProperties, safeCurrentPage]);
+    return filteredProperties.slice(startIndex, startIndex + CARDS_PER_PAGE);
+  }, [filteredProperties, safeCurrentPage]);
 
-  const allSoldProperties = useMemo(
-    () =>
-      properties
-        .map((prop, idx) => ({ ...prop, _id: getPropertyId(prop) ?? idx + 1 }))
-        .filter((prop) => String(prop.status || '').toLowerCase() === 'sold'),
-    [properties]
-  );
-
-  const filteredModalSoldProperties = useMemo(() => {
-    const q = soldModalSearch.trim().toLowerCase();
-    if (!q) return allSoldProperties;
-    return allSoldProperties.filter((prop) => {
-      const idCode = `pr-${String(prop._id).padStart(4, '0')}`;
-      const title = getPropertyTitle(prop).toLowerCase();
-      const location = String(
-        prop.location || getPropertyRecord(prop)?.location || ''
-      ).toLowerCase();
-      return idCode.includes(q) || title.includes(q) || location.includes(q);
-    });
-  }, [allSoldProperties, soldModalSearch]);
-
-  const availableCount = properties.filter(
-    (p) => String(p.status || '').toLowerCase() === 'available'
-  ).length;
+  const availableCount = filteredProperties.length;
 
   const modalPhotos = useMemo(
     () => (selectedProperty ? extractPropertyPhotos(selectedProperty) : []),
@@ -250,8 +214,8 @@ export default function PropertyListingsPage() {
   };
 
   const pageStart =
-    activeSortedProperties.length === 0 ? 0 : (safeCurrentPage - 1) * CARDS_PER_PAGE + 1;
-  const pageEnd = Math.min(safeCurrentPage * CARDS_PER_PAGE, activeSortedProperties.length);
+    filteredProperties.length === 0 ? 0 : (safeCurrentPage - 1) * CARDS_PER_PAGE + 1;
+  const pageEnd = Math.min(safeCurrentPage * CARDS_PER_PAGE, filteredProperties.length);
 
   return (
     <div
@@ -271,22 +235,22 @@ export default function PropertyListingsPage() {
             <div className="ad-dot" />
             Available: {availableCount}
           </div>
-          <button
-            type="button"
-            className="ad-btn-outline with-icon"
-            onClick={() => setModalType('sold_properties')}
-          >
-            <CheckCircleIcon />
-            <span>Sold Properties ({allSoldProperties.length})</span>
-          </button>
         </div>
       </header>
 
       <section className="ad-filters-container">
-        <div className="ad-filters-grid">
-          <div className="ad-filter-group">
+        <div
+          className="ad-filters-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '16px',
+            width: '100%',
+          }}
+        >
+          <div className="ad-filter-group" style={{ minWidth: 0 }}>
             <label className="ad-filter-label">SEARCH PROPERTY</label>
-            <div className="ad-input-wrapper">
+            <div className="ad-input-wrapper" style={{ width: '100%' }}>
               <SearchIcon />
               <input
                 type="text"
@@ -296,41 +260,30 @@ export default function PropertyListingsPage() {
               />
             </div>
           </div>
-          <div className="ad-filter-group">
+          <div className="ad-filter-group" style={{ minWidth: 0 }}>
             <label className="ad-filter-label">MAX PRICE (₱)</label>
             <input
               type="number"
               min="0"
               step="1"
               className="ad-number-input"
+              style={{ width: '100%' }}
               placeholder="e.g. 500000"
               value={maxPrice}
               onChange={(e) => setMaxPrice(e.target.value)}
             />
           </div>
-          <div className="ad-filter-group">
-            <label className="ad-filter-label">STATUS</label>
-            <select
-              className="ad-select"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="all">All Status</option>
-              <option value="available">Available</option>
-              <option value="sold">Sold</option>
-            </select>
-          </div>
         </div>
 
         <div className="ad-filter-footer">
           <span className="ad-showing-text">
-            {activeSortedProperties.length === 0 ? (
+            {filteredProperties.length === 0 ? (
               <>
                 Showing <b>0</b> out of <b>{properties.length}</b> properties
               </>
             ) : (
               <>
-                Showing <b>{pageStart}–{pageEnd}</b> of <b>{activeSortedProperties.length}</b>{' '}
+                Showing <b>{pageStart}–{pageEnd}</b> of <b>{filteredProperties.length}</b>{' '}
                 filtered (<b>{properties.length}</b> total)
               </>
             )}
@@ -338,18 +291,6 @@ export default function PropertyListingsPage() {
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <button type="button" className="ad-reset-btn" onClick={fetchListings}>
               Refresh
-            </button>
-            <button
-              type="button"
-              className="ad-reset-btn"
-              onClick={() => {
-                setSearch('');
-                setMaxPrice('');
-                setStatusFilter('all');
-                setCurrentPage(1);
-              }}
-            >
-              Reset Filters
             </button>
           </div>
         </div>
@@ -387,13 +328,10 @@ export default function PropertyListingsPage() {
               color: '#6b7280',
             }}
           >
-            {statusFilter.toLowerCase() === 'sold'
-              ? 'Sold properties are available in the Sold Properties modal above.'
-              : 'No available properties found matching your filters.'}
+            No available properties found matching your filters.
           </div>
         ) : (
           paginatedProperties.map((prop, index) => {
-            const statusKey = String(prop.status || 'available').toLowerCase();
             const titleText = getPropertyTitle(prop);
             const areaVal = getPropertyArea(prop);
             const priceVal = getPropertyOriginalPrice(prop);
@@ -412,15 +350,6 @@ export default function PropertyListingsPage() {
               >
                 <div className="ad-card-img-wrapper">
                   <img src={photos[0]} alt={titleText} className="ad-card-img" />
-                  <div className={`ad-badge ${statusKey}`}>
-                    <div
-                      className="ad-dot"
-                      style={{
-                        background: statusKey === 'available' ? '#2e7d32' : '#374151',
-                      }}
-                    />
-                    {prop.status || 'Available'}
-                  </div>
                   {photos.length > 1 && (
                     <div className="ad-photo-count-badge">{photos.length} photos</div>
                   )}
@@ -445,7 +374,7 @@ export default function PropertyListingsPage() {
       </section>
 
       {/* PAGINATION CONTROLS */}
-      {!loading && !error && activeSortedProperties.length > CARDS_PER_PAGE && (
+      {!loading && !error && filteredProperties.length > CARDS_PER_PAGE && (
         <nav
           aria-label="Property listings pagination"
           style={{
@@ -503,104 +432,6 @@ export default function PropertyListingsPage() {
             </button>
           </div>
         </nav>
-      )}
-
-      {/* SOLD PROPERTIES MODAL */}
-      {modalType === 'sold_properties' && (
-        <div
-          className="ad-modal-overlay"
-          onClick={() => {
-            setModalType(null);
-            setSoldModalSearch('');
-          }}
-        >
-          <div className="ad-modal wide" onClick={(e) => e.stopPropagation()}>
-            <div className="ad-modal-header">
-              <h2 className="ad-modal-header-title">
-                Sold Properties ({filteredModalSoldProperties.length})
-              </h2>
-              <button
-                type="button"
-                className="ad-modal-close"
-                onClick={() => {
-                  setModalType(null);
-                  setSoldModalSearch('');
-                }}
-                aria-label="Close sold properties modal"
-              >
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="ad-modal-body ad-modal-scroll">
-              <div style={{ marginBottom: '14px', width: '100%' }}>
-                <div className="ad-input-wrapper" style={{ width: '100%' }}>
-                  <SearchIcon />
-                  <input
-                    type="text"
-                    placeholder="Search sold properties by ID, title, or location..."
-                    value={soldModalSearch}
-                    onChange={(e) => setSoldModalSearch(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="ad-table-wrapper">
-                <table className="ad-table">
-                  <thead>
-                    <tr>
-                      <th>Property ID</th>
-                      <th>Title No.</th>
-                      <th>Location</th>
-                      <th>Area (sqm)</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredModalSoldProperties.length === 0 ? (
-                      <tr>
-                        <td colSpan="5" style={{ textAlign: 'center' }}>
-                          No sold properties found.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredModalSoldProperties.map((prop) => (
-                        <tr key={prop._id}>
-                          <td>PR-{String(prop._id).padStart(4, '0')}</td>
-                          <td style={{ fontWeight: 600 }}>{getPropertyTitle(prop)}</td>
-                          <td>{prop.location || getPropertyRecord(prop)?.location || '—'}</td>
-                          <td>{getPropertyArea(prop).toLocaleString()} sqm</td>
-                          <td>
-                            <button
-                              type="button"
-                              className="ad-btn-outline"
-                              onClick={() => {
-                                setSelectedProperty(prop);
-                                setGalleryIndex(0);
-                              }}
-                            >
-                              View
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div className="ad-modal-footer">
-              <button
-                type="button"
-                className="ad-btn-outline"
-                onClick={() => {
-                  setModalType(null);
-                  setSoldModalSearch('');
-                }}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* PROPERTY DETAILS & MULTI-PHOTO GALLERY MODAL */}
@@ -717,12 +548,6 @@ export default function PropertyListingsPage() {
               </div>
 
               <div className="ad-modal-grid">
-                <div>
-                  <div className="ad-modal-data-label">Status</div>
-                  <div className="ad-modal-data-value" style={{ textTransform: 'capitalize' }}>
-                    {selectedProperty.status || 'N/A'}
-                  </div>
-                </div>
                 <div>
                   <div className="ad-modal-data-label">Area Size</div>
                   <div className="ad-modal-data-value">
