@@ -1,5 +1,6 @@
 // src/pages/treasurer/ClientsAgents.jsx
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useAuth } from '../../hooks/useAuth';
 import axiosClient from '../../api/axiosClient';
 import { extractList, formatApiError } from '../../utils/treasurerHelpers';
 
@@ -12,6 +13,9 @@ const ArchiveIcon = () => (
 );
 const EditIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+);
+const KeyIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
 );
 const CloseIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -37,6 +41,13 @@ const buildName = (first, mi, last) => {
 
 const digitsOnly = (e) => {
   e.target.value = e.target.value.replace(/\D/g, '');
+};
+
+const utf8ByteLength = (value) => {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(value).length;
+  }
+  return unescape(encodeURIComponent(value)).length;
 };
 
 const usePagination = (items, page, setPage, pageSize = PAGE_SIZE) => {
@@ -127,6 +138,9 @@ function PaginationBar({ pagination, onPageChange, label = 'entries' }) {
 }
 
 export default function ClientsAgents() {
+  const { role } = useAuth();
+  const isAdmin = String(role || '').toLowerCase() === 'admin';
+
   const [clients, setClients] = useState([]);
   const [archivedClients, setArchivedClients] = useState([]);
   const [agents, setAgents] = useState([]);
@@ -141,8 +155,16 @@ export default function ClientsAgents() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [modalType, setModalType] = useState(null); // 'client' | 'archived_clients' | 'archived_agents'
+  const [modalType, setModalType] = useState(null); // 'client' | 'editAgent' | 'password' | 'archived_clients' | 'archived_agents'
   const [editingClient, setEditingClient] = useState(null);
+  const [editingAgent, setEditingAgent] = useState(null);
+  const [savingAgent, setSavingAgent] = useState(false);
+
+  const [passwordAgent, setPasswordAgent] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
   const [noticeModal, setNoticeModal] = useState(null);
   const [confirmModal, setConfirmModal] = useState(null);
 
@@ -184,6 +206,24 @@ export default function ClientsAgents() {
   const closeModal = () => {
     setModalType(null);
     setEditingClient(null);
+    setEditingAgent(null);
+    setPasswordAgent(null);
+    setNewPassword('');
+    setConfirmPassword('');
+  };
+
+  const openEditAgentModal = (agent) => {
+    if (!isAdmin) return;
+    setEditingAgent(agent);
+    setModalType('editAgent');
+  };
+
+  const openPasswordModal = (agent) => {
+    if (!isAdmin) return;
+    setPasswordAgent(agent);
+    setNewPassword('');
+    setConfirmPassword('');
+    setModalType('password');
   };
 
   const getAssignedAgentName = useCallback(
@@ -274,6 +314,69 @@ export default function ClientsAgents() {
     }
   };
 
+  const handleSaveAgent = async (e) => {
+    e.preventDefault();
+    if (!isAdmin || !editingAgent) return;
+
+    const form = e.target;
+    const payload = {
+      name: form.name.value.trim(),
+      contact_no: form.contact_no.value.trim(),
+      address: form.address.value.trim(),
+    };
+
+    setSavingAgent(true);
+    try {
+      await axiosClient.put(`/agents/${editingAgent.id}`, payload);
+      closeModal();
+      await fetchClientsAndAgents();
+      showNotice('Agent Updated', `Agent ${payload.name} updated successfully.`);
+    } catch (err) {
+      showNotice('Error Updating Agent', formatApiError(err, 'Failed to update agent.'));
+    } finally {
+      setSavingAgent(false);
+    }
+  };
+
+  const handleSetPassword = async (e) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+
+    const agentId = passwordAgent ? String(passwordAgent.id).trim() : '';
+    if (!agentId) {
+      showNotice('Error Changing Password', 'No agent selected.');
+      return;
+    }
+    if (newPassword.length < 8 || utf8ByteLength(newPassword) > 72) {
+      showNotice(
+        'Invalid Password',
+        'Password must be between 8 and 72 characters.'
+      );
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showNotice('Password Mismatch', 'Passwords do not match.');
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await axiosClient.put(`/agents/${agentId}/password`, { password: newPassword });
+      const label = passwordAgent?.name || `Agent #${agentId}`;
+      setNewPassword('');
+      setConfirmPassword('');
+      closeModal();
+      showNotice('Password Updated', `Password updated for ${label}.`);
+    } catch (err) {
+      showNotice(
+        'Error Changing Password',
+        formatApiError(err, 'Failed to set agent password.')
+      );
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
   const handleArchiveClient = (client) => {
     const label = client.full_name || client.name || `Client #${client.id}`;
     askConfirm(
@@ -310,6 +413,9 @@ export default function ClientsAgents() {
       async () => {
         try {
           await axiosClient.put(`/agents/${agent.id}/archive`);
+          if (passwordAgent && String(passwordAgent.id) === String(agent.id)) {
+            setPasswordAgent(null);
+          }
           fetchClientsAndAgents();
         } catch (err) {
           showNotice('Archive Failed', formatApiError(err, 'Unable to archive agent.'));
@@ -570,15 +676,39 @@ export default function ClientsAgents() {
                         <td>{agent.contact_no || 'N/A'}</td>
                         <td>{agent.address || '—'}</td>
                         <td>
-                          <button
-                            type="button"
-                            className="tr-btn-danger"
-                            onClick={() => handleArchiveAgent(agent)}
-                            title="Archive Agent"
-                          >
-                            <ArchiveIcon />
-                            <span>Archive</span>
-                          </button>
+                          <div className="tr-btn-group">
+                            {isAdmin && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="tr-btn-neutral"
+                                  onClick={() => openEditAgentModal(agent)}
+                                  title="Edit Agent"
+                                >
+                                  <EditIcon />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="tr-btn-outline"
+                                  onClick={() => openPasswordModal(agent)}
+                                  title="Change Agent Password"
+                                >
+                                  <KeyIcon />
+                                  <span>Password</span>
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              className="tr-btn-danger"
+                              onClick={() => handleArchiveAgent(agent)}
+                              title="Archive Agent"
+                            >
+                              <ArchiveIcon />
+                              <span>Archive</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -688,6 +818,141 @@ export default function ClientsAgents() {
                 </button>
                 <button type="submit" className="tr-btn-primary">
                   Save Client
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT AGENT MODAL (ADMIN ONLY) */}
+      {isAdmin && modalType === 'editAgent' && editingAgent && (
+        <div className="tr-modal-overlay" onClick={closeModal}>
+          <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
+            <div className="tr-modal-header">
+              <h2 className="tr-modal-title">Edit Agent</h2>
+              <button type="button" className="tr-modal-close" onClick={closeModal}>
+                <CloseIcon />
+              </button>
+            </div>
+            <form onSubmit={handleSaveAgent}>
+              <div className="tr-modal-body">
+                <div className="tr-form-group">
+                  <label className="tr-form-label">Full Name</label>
+                  <input
+                    type="text"
+                    name="name"
+                    required
+                    className="tr-form-input"
+                    defaultValue={editingAgent.name || ''}
+                    disabled={savingAgent}
+                  />
+                </div>
+                <div className="tr-form-group">
+                  <label className="tr-form-label">Contact Number</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    name="contact_no"
+                    required
+                    className="tr-form-input"
+                    placeholder="e.g. 09123456789"
+                    onInput={digitsOnly}
+                    defaultValue={editingAgent.contact_no || ''}
+                    disabled={savingAgent}
+                  />
+                </div>
+                <div className="tr-form-group">
+                  <label className="tr-form-label">Address</label>
+                  <input
+                    type="text"
+                    name="address"
+                    className="tr-form-input"
+                    defaultValue={editingAgent.address || ''}
+                    disabled={savingAgent}
+                  />
+                </div>
+              </div>
+              <div className="tr-modal-footer">
+                <button
+                  type="button"
+                  className="tr-btn-outline"
+                  onClick={closeModal}
+                  disabled={savingAgent}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="tr-btn-primary" disabled={savingAgent}>
+                  {savingAgent ? 'Saving…' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CHANGE AGENT PASSWORD MODAL (ADMIN ONLY) */}
+      {isAdmin && modalType === 'password' && passwordAgent && (
+        <div className="tr-modal-overlay" onClick={closeModal}>
+          <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
+            <div className="tr-modal-header">
+              <h2 className="tr-modal-title">
+                Change Password — {passwordAgent.name} (AG-{String(passwordAgent.id).padStart(4, '0')})
+              </h2>
+              <button type="button" className="tr-modal-close" onClick={closeModal}>
+                <CloseIcon />
+              </button>
+            </div>
+            <form onSubmit={handleSetPassword}>
+              <div className="tr-modal-body">
+                <div className="tr-form-group">
+                  <label className="tr-form-label" htmlFor="modalNewAgentPw">
+                    New Password (8–72 characters)
+                  </label>
+                  <input
+                    id="modalNewAgentPw"
+                    type="password"
+                    className="tr-form-input"
+                    placeholder="Enter new password"
+                    minLength={8}
+                    maxLength={72}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    disabled={savingPassword}
+                    required
+                  />
+                </div>
+
+                <div className="tr-form-group">
+                  <label className="tr-form-label" htmlFor="modalConfirmAgentPw">
+                    Confirm New Password
+                  </label>
+                  <input
+                    id="modalConfirmAgentPw"
+                    type="password"
+                    className="tr-form-input"
+                    placeholder="Re-enter new password"
+                    minLength={8}
+                    maxLength={72}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    disabled={savingPassword}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="tr-modal-footer">
+                <button
+                  type="button"
+                  className="tr-btn-outline"
+                  onClick={closeModal}
+                  disabled={savingPassword}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="tr-btn-primary" disabled={savingPassword}>
+                  {savingPassword ? 'Saving…' : 'Update Password'}
                 </button>
               </div>
             </form>

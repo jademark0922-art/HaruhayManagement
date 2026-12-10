@@ -1014,13 +1014,17 @@ export default function Payments() {
                 <div className="tr-form-two-col">
                   <div className="tr-form-group">
                     <label className="tr-form-label">Category</label>
-                    <input
-                      type="text"
-                      name="category"
-                      required
-                      className="tr-form-input"
-                      placeholder="e.g. operational, salary, commission"
-                    />
+                      <select
+                        name="category"
+                        required
+                        className="tr-form-select"
+                        defaultValue=""
+                      >
+                      <option value="" disabled>Select Category...</option>
+                      <option value="salary">Salary</option>
+                      <option value="commission">Commission</option>
+                      <option value="operational">Operational</option>
+                    </select>
                   </div>
                   <div className="tr-form-group">
                     <label className="tr-form-label">Amount (₱)</label>

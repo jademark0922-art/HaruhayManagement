@@ -22,6 +22,9 @@ const CheckCircleIcon = () => (
 const ImageIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
 );
+const UploadIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+);
 const DownloadIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
 );
@@ -207,32 +210,209 @@ function PaginationBar({ pagination, onPageChange, label = 'entries' }) {
   );
 }
 
-const PHOTO_GRID_STYLE = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
-  gap: '10px',
-  marginTop: '8px',
-};
+// Scoped responsive modal & form containment rules so form elements never overflow
+const DYNAMIC_MODAL_STYLES = `
+  .tr-modal-overlay {
+    padding: 16px;
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
 
-const PHOTO_CARD_STYLE = {
-  position: 'relative',
-  border: '1px solid #e5e7eb',
-  borderRadius: '8px',
-  padding: '6px',
-  background: '#f9fafb',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '6px',
-};
+  .tr-modal,
+  .tr-modal * {
+    box-sizing: border-box;
+  }
 
-const PHOTO_THUMB_STYLE = {
-  width: '100%',
-  height: '82px',
-  objectFit: 'cover',
-  borderRadius: '6px',
-  display: 'block',
-  background: '#e5e7eb',
-};
+  .tr-modal.tr-dynamic-modal {
+    width: 100%;
+    max-width: 560px;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    margin: auto;
+  }
+
+  .tr-modal.tr-dynamic-modal.wide {
+    max-width: 860px;
+  }
+
+  .tr-modal.tr-dynamic-modal.small {
+    max-width: 440px;
+  }
+
+  .tr-modal.tr-dynamic-modal .tr-modal-header {
+    flex-shrink: 0;
+  }
+
+  .tr-modal.tr-dynamic-modal form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .tr-modal.tr-dynamic-modal .tr-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 18px 22px;
+  }
+
+  .tr-modal.tr-dynamic-modal .tr-modal-footer {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: #ffffff;
+  }
+
+  .tr-modal.tr-dynamic-modal .tr-form-group {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tr-modal.tr-dynamic-modal .tr-form-input,
+  .tr-modal.tr-dynamic-modal .tr-form-select,
+  .tr-modal.tr-dynamic-modal .tr-form-textarea {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .tr-modal.tr-dynamic-modal .tr-form-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+  }
+
+  .tr-dynamic-dropzone {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    border: 1.5px dashed #d1d5db;
+    border-radius: 10px;
+    padding: 12px;
+    background: #f9fafb;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .tr-dynamic-dropzone-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .tr-dynamic-pick-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1f2937;
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    flex-shrink: 0;
+  }
+
+  .tr-dynamic-pick-btn:hover {
+    background: #f3f4f6;
+    border-color: #9ca3af;
+  }
+
+  .tr-dynamic-photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 10px;
+    width: 100%;
+    max-height: 220px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .tr-dynamic-photo-card {
+    position: relative;
+    min-width: 0;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 6px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .tr-dynamic-photo-thumb {
+    width: 100%;
+    height: 78px;
+    object-fit: cover;
+    border-radius: 6px;
+    display: block;
+    background: #e5e7eb;
+  }
+
+  .tr-dynamic-photo-remove {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(17, 24, 39, 0.78);
+    color: #ffffff;
+    font-size: 14px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .tr-dynamic-photo-remove:hover {
+    background: #dc2626;
+  }
+
+  @media (max-width: 520px) {
+    .tr-modal-overlay {
+      padding: 10px;
+    }
+
+    .tr-modal.tr-dynamic-modal {
+      max-height: calc(100vh - 20px);
+      max-height: calc(100dvh - 20px);
+    }
+
+    .tr-modal.tr-dynamic-modal .tr-modal-body {
+      padding: 14px 16px;
+    }
+
+    .tr-modal.tr-dynamic-modal .tr-form-two-col {
+      grid-template-columns: 1fr;
+    }
+
+    .tr-modal.tr-dynamic-modal .tr-modal-footer button {
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+  }
+`;
 
 export default function Properties() {
   const [properties, setProperties] = useState([]);
@@ -847,6 +1027,8 @@ export default function Properties() {
 
   return (
     <div>
+      <style>{DYNAMIC_MODAL_STYLES}</style>
+
       <header className="tr-header">
         <div className="tr-subtitle">Property Management</div>
         <h1 className="tr-title">Properties</h1>
@@ -1059,7 +1241,7 @@ export default function Properties() {
       {/* RESERVE PROPERTY MODAL */}
       {modalType === 'reserve_property' && editingEntity && (
         <div className="tr-modal-overlay" onClick={closeModal}>
-          <div className="tr-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="tr-modal tr-dynamic-modal" onClick={(e) => e.stopPropagation()}>
             <div className="tr-modal-header">
               <h2 className="tr-modal-title">
                 Reserve Property —{' '}
@@ -1125,21 +1307,21 @@ export default function Properties() {
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '1fr 145px',
+                      gridTemplateColumns: 'minmax(0, 1fr) 135px',
                       gap: '10px',
                       alignItems: 'center',
                     }}
                   >
                     <div
                       className="tr-date-picker-group"
-                      style={{ width: '100%', justifyContent: 'space-between' }}
+                      style={{ width: '100%', minWidth: 0, justifyContent: 'space-between' }}
                     >
                       <input
                         ref={reserveDateInputRef}
                         type="date"
                         min={getLocalTodayDate()}
                         className="tr-date-input"
-                        style={{ flex: 1 }}
+                        style={{ flex: 1, minWidth: 0 }}
                         value={reserveExpiryDate}
                         onChange={(e) => setReserveExpiryDate(e.target.value)}
                         aria-label="Reservation Expiry Date"
@@ -1225,7 +1407,7 @@ export default function Properties() {
       {/* RESERVATION DETAILS & CANCEL MODAL */}
       {modalType === 'reservation_details' && editingEntity && (
         <div className="tr-modal-overlay" onClick={closeModal}>
-          <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
+          <div className="tr-modal tr-dynamic-modal small" onClick={(e) => e.stopPropagation()}>
             <div className="tr-modal-header">
               <h2 className="tr-modal-title">Reservation Details</h2>
               <button type="button" className="tr-modal-close" onClick={closeModal}>
@@ -1250,19 +1432,19 @@ export default function Properties() {
                   style={{
                     margin: 0,
                     display: 'grid',
-                    gridTemplateColumns: '125px 1fr',
+                    gridTemplateColumns: '125px minmax(0, 1fr)',
                     rowGap: '10px',
                     columnGap: '12px',
                     fontSize: '13.5px',
                   }}
                 >
                   <dt style={{ color: 'var(--text-light)', fontWeight: 600 }}>Reserved For</dt>
-                  <dd style={{ margin: 0, fontWeight: 600, color: 'var(--text-dark)' }}>
+                  <dd style={{ margin: 0, fontWeight: 600, color: 'var(--text-dark)', wordBreak: 'break-word' }}>
                     {resolvedReservedClient}
                   </dd>
 
                   <dt style={{ color: 'var(--text-light)', fontWeight: 600 }}>Assigned Agent</dt>
-                  <dd style={{ margin: 0, color: 'var(--text-dark)' }}>
+                  <dd style={{ margin: 0, color: 'var(--text-dark)', wordBreak: 'break-word' }}>
                     {resolvedReservedAgent}
                   </dd>
 
@@ -1281,7 +1463,7 @@ export default function Properties() {
                   </dd>
 
                   <dt style={{ color: 'var(--text-light)', fontWeight: 600 }}>Notes</dt>
-                  <dd style={{ margin: 0, color: 'var(--text-dark)', whiteSpace: 'pre-wrap' }}>
+                  <dd style={{ margin: 0, color: 'var(--text-dark)', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
                     {activeReservationDetail.notes?.trim()
                       ? activeReservationDetail.notes
                       : 'None'}
@@ -1313,7 +1495,7 @@ export default function Properties() {
       {/* SOLD PROPERTIES MODAL */}
       {modalType === 'sold_properties' && (
         <div className="tr-modal-overlay" onClick={closeModal}>
-          <div className="tr-modal wide" onClick={(e) => e.stopPropagation()}>
+          <div className="tr-modal tr-dynamic-modal wide" onClick={(e) => e.stopPropagation()}>
             <div className="tr-modal-header">
               <h2 className="tr-modal-title">Sold Properties ({soldProperties.length})</h2>
               <button type="button" className="tr-modal-close" onClick={closeModal}>
@@ -1405,7 +1587,7 @@ export default function Properties() {
       {/* ARCHIVED PROPERTIES MODAL */}
       {modalType === 'archived_properties' && (
         <div className="tr-modal-overlay" onClick={closeModal}>
-          <div className="tr-modal wide" onClick={(e) => e.stopPropagation()}>
+          <div className="tr-modal tr-dynamic-modal wide" onClick={(e) => e.stopPropagation()}>
             <div className="tr-modal-header">
               <h2 className="tr-modal-title">
                 Archived Properties ({filteredArchivedProperties.length})
@@ -1509,7 +1691,7 @@ export default function Properties() {
       {/* CREATE PROPERTY MODAL */}
       {modalType === 'property' && (
         <div className="tr-modal-overlay" onClick={closeModal}>
-          <div className="tr-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="tr-modal tr-dynamic-modal" onClick={(e) => e.stopPropagation()}>
             <div className="tr-modal-header">
               <h2 className="tr-modal-title">Add New Property</h2>
               <button type="button" className="tr-modal-close" onClick={closeModal}>
@@ -1566,62 +1748,74 @@ export default function Properties() {
                 </div>
                 <div className="tr-form-group">
                   <label className="tr-form-label">Property Photos (Required)</label>
-                  <div className="tr-file-dropzone">
+                  <div className="tr-dynamic-dropzone">
                     <input
                       ref={newPropFileInputRef}
                       type="file"
                       accept="image/*"
                       multiple
-                      required={newPropertyFiles.length === 0}
-                      className="tr-file-input"
+                      style={{ display: 'none' }}
                       onChange={handleNewPropertyFileChange}
                     />
-                    <span className="tr-form-hint">
-                      Choose one or more image files (JPG, PNG, WEBP — max 10 MB each).
-                    </span>
-                    {newPropertyFiles.length > 0 && (
-                      <>
+                    <div className="tr-dynamic-dropzone-bar">
+                      <button
+                        type="button"
+                        className="tr-dynamic-pick-btn"
+                        onClick={() => newPropFileInputRef.current?.click()}
+                      >
+                        <UploadIcon />
+                        <span>
+                          {newPropertyFiles.length > 0 ? 'Add More Photos' : 'Choose Photos'}
+                        </span>
+                      </button>
+                      {newPropertyFiles.length > 0 && (
                         <span
                           style={{
-                            fontSize: '12px',
+                            fontSize: '12.5px',
                             color: 'var(--primary)',
                             fontWeight: 600,
                           }}
                         >
                           {newPropertyFiles.length} photo file(s) selected
                         </span>
-                        <div style={PHOTO_GRID_STYLE}>
-                          {newPropertyFiles.map((item) => (
-                            <div key={item.id} style={PHOTO_CARD_STYLE}>
-                              <img
-                                src={item.previewUrl}
-                                alt={item.file.name}
-                                style={PHOTO_THUMB_STYLE}
-                              />
-                              <button
-                                type="button"
-                                className="tr-photo-remove-btn"
-                                onClick={() => handleRemoveNewPropertyFile(item.id)}
-                                title="Remove file"
-                              >
-                                ×
-                              </button>
-                              <div
-                                style={{
-                                  fontSize: '11px',
-                                  color: 'var(--text-light)',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                                title={item.file.name}
-                              >
-                                {item.file.name}
-                              </div>
+                      )}
+                    </div>
+                    <span className="tr-form-hint" style={{ margin: 0 }}>
+                      Choose one or more image files (JPG, PNG, WEBP — max 10 MB each).
+                    </span>
+                    {newPropertyFiles.length > 0 && (
+                      <div className="tr-dynamic-photo-grid">
+                        {newPropertyFiles.map((item) => (
+                          <div key={item.id} className="tr-dynamic-photo-card">
+                            <img
+                              src={item.previewUrl}
+                              alt={item.file.name}
+                              className="tr-dynamic-photo-thumb"
+                            />
+                            <button
+                              type="button"
+                              className="tr-dynamic-photo-remove"
+                              onClick={() => handleRemoveNewPropertyFile(item.id)}
+                              title="Remove file"
+                              aria-label={`Remove ${item.file.name}`}
+                            >
+                              ×
+                            </button>
+                            <div
+                              style={{
+                                fontSize: '11px',
+                                color: 'var(--text-light)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                              title={item.file.name}
+                            >
+                              {item.file.name}
                             </div>
-                          ))}
-                        </div>
-                      </>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1635,12 +1829,13 @@ export default function Properties() {
                     onChange={(e) => setNewPropertyCaption(e.target.value)}
                   />
                 </div>
-                <div className="tr-form-group">
+                <div className="tr-form-group" style={{ marginBottom: 0 }}>
                   <label className="tr-form-label">Description</label>
-                  <input
-                    type="text"
+                  <textarea
                     name="description"
-                    className="tr-form-input"
+                    rows={2}
+                    className="tr-form-textarea"
+                    style={{ minHeight: '64px', resize: 'vertical' }}
                     placeholder="Optional notes..."
                   />
                 </div>
@@ -1661,7 +1856,7 @@ export default function Properties() {
       {/* UPLOAD & DOWNLOAD PROPERTY PHOTOS MODAL */}
       {modalType === 'property_photos' && editingEntity && (
         <div className="tr-modal-overlay" onClick={closeModal}>
-          <div className="tr-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="tr-modal tr-dynamic-modal" onClick={(e) => e.stopPropagation()}>
             <div className="tr-modal-header">
               <h2 className="tr-modal-title">
                 Property Photos —{' '}
@@ -1684,9 +1879,10 @@ export default function Properties() {
                           justifyContent: 'space-between',
                           alignItems: 'center',
                           gap: '8px',
+                          flexWrap: 'wrap',
                         }}
                       >
-                        <label className="tr-form-label">
+                        <label className="tr-form-label" style={{ margin: 0 }}>
                           Current Photos ({existingPhotos.length})
                         </label>
                         {existingPhotos.length > 1 && (
@@ -1703,18 +1899,23 @@ export default function Properties() {
                           </button>
                         )}
                       </div>
-                      <div style={PHOTO_GRID_STYLE}>
+                      <div className="tr-dynamic-photo-grid" style={{ marginTop: '8px' }}>
                         {existingPhotos.map((photo, i) => (
-                          <div key={`${photo.url}-${i}`} style={PHOTO_CARD_STYLE}>
+                          <div key={`${photo.url}-${i}`} className="tr-dynamic-photo-card">
                             <img
                               src={photo.url}
                               alt={photo.caption || `Property photo ${i + 1}`}
-                              style={PHOTO_THUMB_STYLE}
+                              className="tr-dynamic-photo-thumb"
                             />
                             <button
                               type="button"
                               className="tr-btn-outline"
-                              style={{ padding: '4px 6px', fontSize: '11px', justifyContent: 'center' }}
+                              style={{
+                                width: '100%',
+                                padding: '4px 6px',
+                                fontSize: '11px',
+                                justifyContent: 'center',
+                              }}
                               disabled={downloadingPhotoIndex === i}
                               onClick={() => handleDownloadPropertyPhoto(photo.url, i)}
                               title={`Download photo ${i + 1}`}
@@ -1733,67 +1934,79 @@ export default function Properties() {
 
                 <div className="tr-form-group">
                   <label className="tr-form-label">Upload Additional Image Files</label>
-                  <div className="tr-file-dropzone">
+                  <div className="tr-dynamic-dropzone">
                     <input
                       ref={addPhotoFileInputRef}
                       type="file"
                       accept="image/*"
                       multiple
-                      required={uploadPhotoFiles.length === 0}
-                      className="tr-file-input"
+                      style={{ display: 'none' }}
                       onChange={handleUploadPhotoFileChange}
                     />
-                    <span className="tr-form-hint">
-                      Select one or more image files from your device (max 10 MB each).
-                    </span>
-                    {uploadPhotoFiles.length > 0 && (
-                      <>
+                    <div className="tr-dynamic-dropzone-bar">
+                      <button
+                        type="button"
+                        className="tr-dynamic-pick-btn"
+                        onClick={() => addPhotoFileInputRef.current?.click()}
+                      >
+                        <UploadIcon />
+                        <span>
+                          {uploadPhotoFiles.length > 0 ? 'Add More Photos' : 'Choose Photos'}
+                        </span>
+                      </button>
+                      {uploadPhotoFiles.length > 0 && (
                         <span
                           style={{
-                            fontSize: '12px',
+                            fontSize: '12.5px',
                             color: 'var(--primary)',
                             fontWeight: 600,
                           }}
                         >
                           {uploadPhotoFiles.length} file(s) ready to upload
                         </span>
-                        <div style={PHOTO_GRID_STYLE}>
-                          {uploadPhotoFiles.map((item) => (
-                            <div key={item.id} style={PHOTO_CARD_STYLE}>
-                              <img
-                                src={item.previewUrl}
-                                alt={item.file.name}
-                                style={PHOTO_THUMB_STYLE}
-                              />
-                              <button
-                                type="button"
-                                className="tr-photo-remove-btn"
-                                onClick={() => handleRemoveUploadPhotoFile(item.id)}
-                                title="Remove file"
-                              >
-                                ×
-                              </button>
-                              <div
-                                style={{
-                                  fontSize: '11px',
-                                  color: 'var(--text-light)',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                                title={item.file.name}
-                              >
-                                {item.file.name}
-                              </div>
+                      )}
+                    </div>
+                    <span className="tr-form-hint" style={{ margin: 0 }}>
+                      Select one or more image files from your device (max 10 MB each).
+                    </span>
+                    {uploadPhotoFiles.length > 0 && (
+                      <div className="tr-dynamic-photo-grid">
+                        {uploadPhotoFiles.map((item) => (
+                          <div key={item.id} className="tr-dynamic-photo-card">
+                            <img
+                              src={item.previewUrl}
+                              alt={item.file.name}
+                              className="tr-dynamic-photo-thumb"
+                            />
+                            <button
+                              type="button"
+                              className="tr-dynamic-photo-remove"
+                              onClick={() => handleRemoveUploadPhotoFile(item.id)}
+                              title="Remove file"
+                              aria-label={`Remove ${item.file.name}`}
+                            >
+                              ×
+                            </button>
+                            <div
+                              style={{
+                                fontSize: '11px',
+                                color: 'var(--text-light)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                              title={item.file.name}
+                            >
+                              {item.file.name}
                             </div>
-                          ))}
-                        </div>
-                      </>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </div>
 
-                <div className="tr-form-group">
+                <div className="tr-form-group" style={{ marginBottom: 0 }}>
                   <label className="tr-form-label">Caption (Optional)</label>
                   <input
                     type="text"
@@ -1820,7 +2033,7 @@ export default function Properties() {
       {/* CONFIRMATION MODAL */}
       {confirmModal && (
         <div className="tr-modal-overlay top-layer" onClick={() => setConfirmModal(null)}>
-          <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
+          <div className="tr-modal tr-dynamic-modal small" onClick={(e) => e.stopPropagation()}>
             <div className="tr-modal-header">
               <h2 className="tr-modal-title">{confirmModal.title}</h2>
               <button
@@ -1861,7 +2074,7 @@ export default function Properties() {
       {/* NOTICE MODAL */}
       {noticeModal && (
         <div className="tr-modal-overlay top-layer" onClick={() => setNoticeModal(null)}>
-          <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
+          <div className="tr-modal tr-dynamic-modal small" onClick={(e) => e.stopPropagation()}>
             <div className="tr-modal-header">
               <h2 className="tr-modal-title">{noticeModal.title}</h2>
               <button
