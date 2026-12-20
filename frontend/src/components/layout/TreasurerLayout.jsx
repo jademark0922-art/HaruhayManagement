@@ -1,9 +1,10 @@
 // src/components/layout/TreasurerLayout.jsx
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import logoImg from '../../assets/images/Icon.png';
 import '../../styles/treasurer.css';
+import '../../styles/layout.css';
 
 const NAV_ITEMS = [
   { to: '/treasurer/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -113,20 +114,9 @@ const NavIcon = ({ name }) => {
 export default function TreasurerLayout() {
   const { signOut, agentName, role, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
-  );
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   const { displayName, initials, profile } = useMemo(() => {
     const resolvedName =
@@ -165,23 +155,10 @@ export default function TreasurerLayout() {
     }
   };
 
-  const navbarHeight = 64;
-  const sidebarWidth = 260;
-
   return (
     <div className="treasurer-dashboard-wrapper">
       {/* TOP NAVBAR */}
-      <nav
-        className="tr-navbar"
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: `${navbarHeight}px`,
-          zIndex: 40,
-        }}
-      >
+      <nav className="tr-navbar tr-layout-navbar">
         <div className="tr-nav-left">
           <button
             type="button"
@@ -216,40 +193,17 @@ export default function TreasurerLayout() {
       </nav>
 
       {/* BODY: SIDEBAR + MAIN CONTENT */}
-      <div
-        className="tr-shell"
-        style={{
-          paddingTop: `${navbarHeight}px`,
-          minHeight: '100dvh',
-        }}
-      >
+      <div className="tr-shell tr-layout-shell">
         {sidebarOpen && (
           <div
-            className="tr-sidebar-backdrop"
-            style={{ zIndex: 29 }}
+            className="tr-sidebar-backdrop tr-layout-backdrop"
             onClick={() => setSidebarOpen(false)}
           />
         )}
 
-        <aside
-          className={`tr-sidebar ${sidebarOpen ? 'open' : ''}`}
-          style={{
-            position: 'fixed',
-            top: `${navbarHeight}px`,
-            left: 0,
-            bottom: 0,
-            width: `${sidebarWidth}px`,
-            height: `calc(100dvh - ${navbarHeight}px)`,
-            maxHeight: `calc(100dvh - ${navbarHeight}px)`,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            flexShrink: 0,
-            zIndex: 30,
-          }}
-        >
-          <div className="tr-sidebar-profile-wrap" style={{ flexShrink: 0 }}>
-            <div className="tr-profile tr-sidebar-profile" style={{ cursor: 'default' }}>
+        <aside className={`tr-sidebar tr-layout-sidebar ${sidebarOpen ? 'open' : ''}`}>
+          <div className="tr-sidebar-profile-wrap tr-layout-shrink">
+            <div className="tr-profile tr-sidebar-profile tr-layout-profile-static">
               <div className="tr-avatar">{initials}</div>
               <div className="tr-user-info">
                 <span className="tr-user-name">{displayName}</span>
@@ -258,15 +212,8 @@ export default function TreasurerLayout() {
             </div>
           </div>
 
-          <div className="tr-sidebar-label" style={{ flexShrink: 0 }}>Navigation</div>
-          <nav
-            className="tr-sidebar-nav"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              overflowY: 'auto',
-            }}
-          >
+          <div className="tr-sidebar-label tr-layout-shrink">Navigation</div>
+          <nav className="tr-sidebar-nav tr-layout-nav-scroll">
             {NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
@@ -280,7 +227,7 @@ export default function TreasurerLayout() {
             ))}
           </nav>
 
-          <div className="tr-sidebar-footer" style={{ flexShrink: 0 }}>
+          <div className="tr-sidebar-footer tr-layout-shrink">
             <button
               type="button"
               className="tr-signout tr-sidebar-signout"
@@ -300,15 +247,8 @@ export default function TreasurerLayout() {
           </div>
         </aside>
 
-        <main
-          className="tr-main"
-          style={{
-            marginLeft: isMobile ? 0 : `${sidebarWidth}px`,
-            marginRight: 0,
-            maxWidth: 'none',
-          }}
-        >
-          <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto' }}>
+        <main className="tr-main tr-layout-main">
+          <div className="tr-main-inner">
             <Outlet context={{ displayName, initials, profile }} />
           </div>
         </main>
@@ -317,8 +257,7 @@ export default function TreasurerLayout() {
       {/* LOGOUT CONFIRMATION MODAL */}
       {showLogoutModal && (
         <div
-          className="tr-modal-overlay"
-          style={{ zIndex: 60 }}
+          className="tr-modal-overlay tr-layout-modal-overlay"
           onClick={() => !isLoggingOut && setShowLogoutModal(false)}
         >
           <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>
@@ -338,7 +277,7 @@ export default function TreasurerLayout() {
                 Are you sure you want to sign out of your account?
               </p>
             </div>
-            <div className="tr-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <div className="tr-modal-footer tr-layout-modal-footer-end">
               <button
                 type="button"
                 className="tr-btn-outline"
@@ -363,8 +302,7 @@ export default function TreasurerLayout() {
       {/* SYSTEM DEVELOPERS INFO MODAL */}
       {showInfoModal && (
         <div
-          className="tr-modal-overlay"
-          style={{ zIndex: 60 }}
+          className="tr-modal-overlay tr-layout-modal-overlay"
           onClick={() => setShowInfoModal(false)}
         >
           <div className="tr-modal small" onClick={(e) => e.stopPropagation()}>

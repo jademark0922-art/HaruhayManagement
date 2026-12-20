@@ -1,9 +1,10 @@
 // src/components/layout/AdminLayout.jsx
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import logoImg from '../../assets/images/Icon.png';
 import '../../styles/admin.css';
+import '../../styles/layout.css';
 
 const NAV_ITEMS = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -130,20 +131,9 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const { signOut, agentName, role, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
-  );
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   const { displayName, initials } = useMemo(() => {
     const resolvedName =
@@ -176,60 +166,9 @@ export default function AdminLayout() {
     }
   };
 
-  const navbarHeight = 64;
-  const sidebarWidth = 260;
-
   return (
     <div className="admin-dashboard-wrapper">
-      <style>{`
-        .ad-corner-btn.ad-summary-btn {
-          background-color: #118249;
-          color: #ffffff;
-          border: 1px solid #118249;
-          border-radius: 7px;
-          font-weight: 700;
-          box-shadow: 0 3px 8px rgba(17, 130, 73, 0.22);
-          transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
-        }
-        .ad-corner-btn.ad-summary-btn:hover {
-          background-color: #0d693a;
-          border-color: #0d693a;
-          color: #ffffff;
-          box-shadow: 0 5px 12px rgba(17, 130, 73, 0.28);
-        }
-        .ad-corner-btn.ad-summary-btn:active {
-          transform: translateY(1px);
-        }
-
-        .ad-corner-btn.ad-archived-btn {
-          background-color: #ffffff;
-          color: #118249;
-          border: 1px solid #d6dfd4;
-          border-radius: 8px;
-          font-weight: 600;
-          text-decoration: none;
-          box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-          transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-        }
-        .ad-corner-btn.ad-archived-btn:hover,
-        .ad-corner-btn.ad-archived-btn.active {
-          background-color: #f3faf5;
-          border-color: #118249;
-          color: #0d693a;
-        }
-      `}</style>
-
-      <nav
-        className="ad-navbar"
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: `${navbarHeight}px`,
-          zIndex: 40,
-        }}
-      >
+      <nav className="ad-navbar ad-layout-navbar">
         <div className="ad-nav-left">
           <button
             type="button"
@@ -304,39 +243,16 @@ export default function AdminLayout() {
         </div>
       </nav>
 
-      <div
-        className="ad-shell"
-        style={{
-          paddingTop: `${navbarHeight}px`,
-          minHeight: '100dvh',
-        }}
-      >
+      <div className="ad-shell ad-layout-shell">
         {sidebarOpen && (
           <div
-            className="ad-sidebar-backdrop"
-            style={{ zIndex: 29 }}
+            className="ad-sidebar-backdrop ad-layout-backdrop"
             onClick={() => setSidebarOpen(false)}
           />
         )}
 
-        <aside
-          className={`ad-sidebar ${sidebarOpen ? 'open' : ''}`}
-          style={{
-            position: 'fixed',
-            top: `${navbarHeight}px`,
-            left: 0,
-            bottom: 0,
-            width: `${sidebarWidth}px`,
-            height: `calc(100dvh - ${navbarHeight}px)`,
-            maxHeight: `calc(100dvh - ${navbarHeight}px)`,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            flexShrink: 0,
-            zIndex: 30,
-          }}
-        >
-          <div className="ad-sidebar-profile-wrap" style={{ flexShrink: 0 }}>
+        <aside className={`ad-sidebar ad-layout-sidebar ${sidebarOpen ? 'open' : ''}`}>
+          <div className="ad-sidebar-profile-wrap ad-layout-shrink">
             <div className="ad-profile">
               <div className="ad-avatar">{initials}</div>
               <div className="ad-user-info">
@@ -346,15 +262,8 @@ export default function AdminLayout() {
             </div>
           </div>
 
-          <div className="ad-sidebar-label" style={{ flexShrink: 0 }}>Navigation</div>
-          <nav
-            className="ad-sidebar-nav"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              overflowY: 'auto',
-            }}
-          >
+          <div className="ad-sidebar-label ad-layout-shrink">Navigation</div>
+          <nav className="ad-sidebar-nav ad-layout-nav-scroll">
             {NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
@@ -368,7 +277,7 @@ export default function AdminLayout() {
             ))}
           </nav>
 
-          <div className="ad-sidebar-footer" style={{ flexShrink: 0 }}>
+          <div className="ad-sidebar-footer ad-layout-shrink">
             <button
               type="button"
               className="ad-signout"
@@ -388,15 +297,8 @@ export default function AdminLayout() {
           </div>
         </aside>
 
-        <main
-          className="ad-main"
-          style={{
-            marginLeft: isMobile ? 0 : `${sidebarWidth}px`,
-            marginRight: 0,
-            maxWidth: 'none',
-          }}
-        >
-          <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto' }}>
+        <main className="ad-main ad-layout-main">
+          <div className="ad-main-inner">
             <Outlet context={{ displayName }} />
           </div>
         </main>
@@ -404,8 +306,7 @@ export default function AdminLayout() {
 
       {showLogoutModal && (
         <div
-          className="ad-modal-overlay"
-          style={{ zIndex: 60 }}
+          className="ad-modal-overlay ad-layout-modal-overlay"
           onClick={() => !isLoggingOut && setShowLogoutModal(false)}
         >
           <div className="ad-modal small" onClick={(e) => e.stopPropagation()}>
@@ -425,7 +326,7 @@ export default function AdminLayout() {
                 Are you sure you want to sign out of your account?
               </p>
             </div>
-            <div className="ad-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <div className="ad-modal-footer ad-layout-modal-footer-end">
               <button
                 type="button"
                 className="ad-btn-outline"
@@ -449,8 +350,7 @@ export default function AdminLayout() {
 
       {showInfoModal && (
         <div
-          className="ad-modal-overlay"
-          style={{ zIndex: 60 }}
+          className="ad-modal-overlay ad-layout-modal-overlay"
           onClick={() => setShowInfoModal(false)}
         >
           <div className="ad-modal small" onClick={(e) => e.stopPropagation()}>
