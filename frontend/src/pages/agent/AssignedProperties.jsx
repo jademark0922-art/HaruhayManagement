@@ -1,4 +1,4 @@
-// src/pages/agent/AssignedClients.jsx
+// src/pages/agent/AssignedProperties.jsx
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import axiosClient from '../../api/axiosClient';
 import {
@@ -14,6 +14,8 @@ import {
   extractPropertyPhotos,
   sortAvailableThenReserved,
 } from '../../utils/agentHelpers';
+import '../../styles/layout.css';
+import '../../styles/agent.css';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -93,7 +95,7 @@ const formatDateTimeSafe = (val) => {
   });
 };
 
-export default function AssignedClients() {
+export default function AssignedProperties() {
   const [agentProfile, setAgentProfile] = useState(null);
   const [assignedProperties, setAssignedProperties] = useState([]);
   const [assignedClients, setAssignedClients] = useState([]);
@@ -564,16 +566,9 @@ export default function AssignedClients() {
 
   const renderStatusPill = (status) => {
     const statusKey = String(status || 'available').toLowerCase();
-    const dotColor =
-      statusKey === 'available'
-        ? '#2e7d32'
-        : statusKey === 'reserved'
-        ? '#b45309'
-        : '#374151';
-
     return (
       <span className={`ad-status-pill ${statusKey}`}>
-        <span className="ad-dot" style={{ background: dotColor }} />
+        <span className={`ad-dot ${statusKey}`} />
         {status || 'Available'}
       </span>
     );
@@ -587,22 +582,13 @@ export default function AssignedClients() {
     return (
       <div
         aria-label="Assigned properties pagination"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px',
-          marginTop: '16px',
-          paddingTop: '16px',
-          borderTop: '1px solid #f3f4f6',
-        }}
+        className="ag-pagination-bar table-footer"
       >
         <span className="ad-showing-text">
           Showing <b>{start}–{end}</b> of <b>{filteredAssignedProperties.length}</b> (Page <b>{safePage}</b> of{' '}
           <b>{totalPages}</b>)
         </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="ag-pagination-buttons">
           <button
             type="button"
             className="ad-btn-outline"
@@ -618,8 +604,7 @@ export default function AssignedClients() {
               <button
                 key={pageNum}
                 type="button"
-                className={isActive ? 'ad-btn-primary' : 'ad-btn-outline'}
-                style={{ minWidth: '36px', justifyContent: 'center' }}
+                className={isActive ? 'ad-btn-primary ad-btn-page' : 'ad-btn-outline ad-btn-page'}
                 onClick={() => setPropPage(pageNum)}
                 aria-current={isActive ? 'page' : undefined}
               >
@@ -642,493 +627,8 @@ export default function AssignedClients() {
   };
 
   return (
-    <div className="agent-dashboard-wrapper">
-      <style>{`
-        .agent-dashboard-wrapper,
-        .agent-dashboard-wrapper * {
-          box-sizing: border-box;
-        }
-
-        .agent-dashboard-wrapper {
-          --primary: #118249;
-          --gold: #b8934a;
-          --bg: #f4f8f0;
-          --card-bg: #ffffff;
-          --text-dark: #1f2937;
-          --text-light: #6b7280;
-          background-color: var(--bg);
-          font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-          color: var(--text-dark);
-        }
-
-        .ad-main {
-          max-width: 1280px;
-          margin: 0 auto;
-          padding: 32px 24px;
-        }
-
-        .ad-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-end;
-          margin-bottom: 24px;
-          flex-wrap: wrap;
-          gap: 16px;
-          text-align: left;
-        }
-        .ad-subtitle {
-          font-size: 13px;
-          font-weight: 700;
-          color: #8e9983;
-          letter-spacing: 0.5px;
-          text-transform: uppercase;
-          margin-bottom: 4px;
-          text-align: left;
-        }
-        .ad-title {
-          font-size: 28px;
-          font-weight: 800;
-          color: var(--primary);
-          margin: 0;
-          text-align: left;
-        }
-
-        .ad-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          flex-shrink: 0;
-        }
-
-        .ad-input-wrapper {
-          display: flex;
-          align-items: center;
-          background: #f9fafb;
-          border: 1px solid #e5e7eb;
-          border-radius: 8px;
-          padding: 0 12px;
-          width: 100%;
-          height: 40px;
-        }
-        .ad-input-wrapper svg {
-          flex-shrink: 0;
-        }
-        .ad-input-wrapper input {
-          border: none;
-          background: transparent;
-          padding: 8px 10px;
-          width: 100%;
-          font-family: inherit;
-          font-size: 14px;
-          color: var(--text-dark);
-          outline: none;
-        }
-        .ad-input-wrapper input::placeholder {
-          color: #9ca3af;
-          opacity: 1;
-        }
-
-        .ad-showing-text {
-          font-size: 14px;
-          color: var(--text-light);
-        }
-
-        .ad-btn-outline {
-          background: white;
-          border: 1px solid #dce2d7;
-          color: var(--primary);
-          padding: 8px 14px;
-          border-radius: 8px;
-          font-weight: 600;
-          cursor: pointer;
-          font-family: inherit;
-          font-size: 13px;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          transition: background 0.2s;
-        }
-        .ad-btn-outline:hover {
-          background: #eaf2e6;
-        }
-        .ad-btn-outline:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-
-        .ad-btn-primary {
-          background: var(--primary);
-          color: white;
-          border: none;
-          padding: 8px 14px;
-          border-radius: 8px;
-          font-weight: 600;
-          cursor: pointer;
-          font-family: inherit;
-          font-size: 13px;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          transition: background 0.2s;
-        }
-        .ad-btn-primary:hover {
-          background: #0d693a;
-        }
-        .ad-btn-primary:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-
-        .ad-section {
-          margin-top: 24px;
-          text-align: left;
-        }
-        .ad-section-card {
-          background: var(--card-bg);
-          border-radius: 12px;
-          padding: 20px;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.02);
-          border: 1px solid #e5e7eb;
-        }
-        .ad-section-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 16px;
-          padding-bottom: 16px;
-          border-bottom: 1px solid #f3f4f6;
-          flex-wrap: wrap;
-          gap: 12px;
-        }
-        .ad-section-title-group {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-        .ad-section-title {
-          font-size: 18px;
-          font-weight: 700;
-          color: var(--text-dark);
-          margin: 0;
-        }
-        .ad-section-count {
-          background: #eaf2e6;
-          color: var(--primary);
-          padding: 4px 12px;
-          border-radius: 20px;
-          font-size: 12px;
-          font-weight: 700;
-        }
-        .ad-section-search {
-          max-width: 280px;
-          height: 38px;
-        }
-        .ad-section-empty {
-          padding: 36px 16px;
-          text-align: center;
-          color: var(--text-light);
-          background: #f9fafb;
-          border: 1px dashed #e5e7eb;
-          border-radius: 8px;
-          font-size: 14px;
-        }
-
-        .ad-table-wrapper {
-          background: var(--card-bg);
-          border-radius: 8px;
-          overflow-x: auto;
-          border: 1px solid #e5e7eb;
-        }
-        .ad-table {
-          width: 100%;
-          border-collapse: collapse;
-          text-align: left;
-        }
-        .ad-table th {
-          background: #f9fafb;
-          padding: 12px 16px;
-          font-size: 12px;
-          font-weight: 700;
-          color: var(--text-light);
-          text-transform: uppercase;
-          border-bottom: 1px solid #e5e7eb;
-          white-space: nowrap;
-        }
-        .ad-table td {
-          padding: 12px 16px;
-          font-size: 14px;
-          color: var(--text-dark);
-          border-bottom: 1px solid #f3f4f6;
-          vertical-align: middle;
-        }
-        .ad-table tr:last-child td {
-          border-bottom: none;
-        }
-        .ad-table tbody tr:hover {
-          background: #f9fafb;
-        }
-
-        .ad-status-pill {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 4px 12px;
-          border-radius: 20px;
-          font-size: 12px;
-          font-weight: 700;
-          text-transform: capitalize;
-          white-space: nowrap;
-        }
-        .ad-status-pill.available {
-          background: #eaf2e6;
-          color: #2e7d32;
-        }
-        .ad-status-pill.reserved {
-          background: #fef3c7;
-          color: #b45309;
-        }
-        .ad-status-pill.sold {
-          background: #f3f4f6;
-          color: #374151;
-        }
-
-        .ad-modal-overlay {
-          position: fixed;
-          inset: 0;
-          background: rgba(15, 23, 42, 0.6);
-          backdrop-filter: blur(4px);
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          z-index: 999;
-          padding: 20px;
-          animation: fadeIn 0.2s ease-out;
-        }
-        .ad-modal-overlay.top-layer {
-          z-index: 1100;
-        }
-        .ad-modal {
-          background: white;
-          border-radius: 16px;
-          width: 100%;
-          max-width: 640px;
-          max-height: 90vh;
-          display: flex;
-          flex-direction: column;
-          overflow: hidden;
-          position: relative;
-          box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-          animation: slideUp 0.3s ease-out;
-          text-align: left;
-        }
-        .ad-modal-scroll {
-          overflow-y: auto;
-        }
-        .ad-modal-close {
-          position: absolute;
-          top: 14px;
-          right: 14px;
-          background: white;
-          border: none;
-          border-radius: 50%;
-          width: 34px;
-          height: 34px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-          z-index: 10;
-        }
-        .ad-modal-close:hover {
-          background: #f3f4f6;
-        }
-
-        .ad-gallery-stage {
-          position: relative;
-          height: 280px;
-          background-color: #111827;
-        }
-        .ad-modal-img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          display: block;
-        }
-        .ad-gallery-nav-btn {
-          position: absolute;
-          top: 50%;
-          transform: translateY(-50%);
-          width: 36px;
-          height: 36px;
-          border-radius: 50%;
-          border: none;
-          background: rgba(255, 255, 255, 0.92);
-          color: #1f2937;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-          transition: background 0.15s, transform 0.15s;
-        }
-        .ad-gallery-nav-btn:hover {
-          background: #ffffff;
-        }
-        .ad-gallery-nav-btn.prev {
-          left: 14px;
-        }
-        .ad-gallery-nav-btn.next {
-          right: 14px;
-        }
-
-        .ad-gallery-counter {
-          position: absolute;
-          bottom: 12px;
-          left: 14px;
-          background: rgba(15, 23, 42, 0.75);
-          color: #ffffff;
-          padding: 4px 10px;
-          border-radius: 14px;
-          font-size: 12px;
-          font-weight: 600;
-          backdrop-filter: blur(4px);
-        }
-
-        .ad-gallery-toolbar {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 10px;
-          flex-wrap: wrap;
-          padding: 10px 24px;
-          background: #f9fafb;
-          border-bottom: 1px solid #e5e7eb;
-        }
-        .ad-gallery-thumbs {
-          display: flex;
-          gap: 8px;
-          overflow-x: auto;
-          padding: 2px 0;
-        }
-        .ad-gallery-thumb {
-          width: 48px;
-          height: 36px;
-          object-fit: cover;
-          border-radius: 6px;
-          border: 2px solid transparent;
-          cursor: pointer;
-          opacity: 0.7;
-          transition: opacity 0.15s, border-color 0.15s;
-        }
-        .ad-gallery-thumb:hover {
-          opacity: 1;
-        }
-        .ad-gallery-thumb.active {
-          opacity: 1;
-          border-color: var(--primary);
-        }
-
-        .ad-modal-body {
-          padding: 24px;
-        }
-        .ad-modal-header-row {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          margin-bottom: 16px;
-        }
-        .ad-modal-title {
-          font-size: 24px;
-          font-weight: 800;
-          color: var(--primary);
-          margin: 0 0 4px 0;
-        }
-        .ad-modal-subtitle {
-          font-size: 14px;
-          color: var(--text-light);
-          display: flex;
-          align-items: center;
-          gap: 6px;
-        }
-        .ad-modal-price {
-          font-size: 24px;
-          font-weight: 800;
-          color: var(--primary);
-        }
-
-        .ad-modal-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 16px;
-          margin: 24px 0;
-          background: #f9fafb;
-          padding: 16px;
-          border-radius: 12px;
-        }
-        .ad-modal-data-label {
-          font-size: 12px;
-          color: var(--text-light);
-          font-weight: 600;
-          text-transform: uppercase;
-          margin-bottom: 4px;
-        }
-        .ad-modal-data-value {
-          font-size: 15px;
-          font-weight: 600;
-          color: var(--text-dark);
-        }
-
-        .ad-modal-section-title {
-          font-size: 16px;
-          font-weight: 700;
-          color: var(--text-dark);
-          margin-bottom: 8px;
-          border-bottom: 1px solid #e5e7eb;
-          padding-bottom: 8px;
-        }
-        .ad-modal-desc {
-          font-size: 14px;
-          color: #4b5563;
-          line-height: 1.6;
-          margin-bottom: 24px;
-        }
-
-        @keyframes fadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        @keyframes slideUp {
-          from { opacity: 0; transform: translateY(20px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-
-        @media (max-width: 768px) {
-          .ad-main {
-            padding: 24px 16px;
-          }
-          .ad-header {
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 12px;
-          }
-          .ad-title {
-            font-size: 24px;
-          }
-          .ad-section-search {
-            max-width: 100%;
-          }
-          .ad-modal-grid {
-            grid-template-columns: 1fr;
-          }
-          .ad-modal-header-row {
-            flex-direction: column;
-            gap: 12px;
-          }
-        }
-      `}</style>
-
-      <main className="ad-main">
+    <div className="agent-dashboard-wrapper ag-page-wrapper">
+      <div className="ad-main">
         <header className="ad-header">
           <div>
             <div className="ad-subtitle">Agent Workspace</div>
@@ -1147,20 +647,12 @@ export default function AssignedClients() {
         </header>
 
         {error && (
-          <div
-            style={{
-              padding: '16px',
-              marginBottom: '20px',
-              color: '#dc2626',
-              background: '#fee2e2',
-              borderRadius: '8px',
-            }}
-          >
+          <div className="ag-alert-error">
             {error}
           </div>
         )}
 
-        <section className="ad-section" style={{ marginTop: 0 }}>
+        <section className="ad-section compact-top">
           <div className="ad-section-card">
             <div className="ad-section-header">
               <div className="ad-section-title-group">
@@ -1209,13 +701,13 @@ export default function AssignedClients() {
 
                         return (
                           <tr key={getPropertyId(prop) ?? idx}>
-                            <td style={{ fontWeight: 700, color: 'var(--primary)' }}>
+                            <td className="ag-cell-title">
                               {propTitle}
                             </td>
                             <td>{prop.location || getPropertyRecord(prop)?.location || '—'}</td>
                             <td>{propArea.toLocaleString()} sqm</td>
                             <td>{renderStatusPill(prop.status)}</td>
-                            <td style={{ fontWeight: isSold ? 600 : 400 }}>{soldToClient}</td>
+                            <td className={isSold ? 'ag-cell-strong' : undefined}>{soldToClient}</td>
                             <td>
                               <button
                                 type="button"
@@ -1237,7 +729,7 @@ export default function AssignedClients() {
             )}
           </div>
         </section>
-      </main>
+      </div>
 
       {/* PROPERTY DETAIL MODAL WITH PHOTO GALLERY & DOWNLOAD */}
       {selectedProperty && (
@@ -1305,7 +797,7 @@ export default function AssignedClients() {
                   />
                 ))}
               </div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="ad-gallery-actions">
                 <button
                   type="button"
                   className="ad-btn-outline"
@@ -1350,7 +842,7 @@ export default function AssignedClients() {
               <div className="ad-modal-grid">
                 <div>
                   <div className="ad-modal-data-label">Status</div>
-                  <div className="ad-modal-data-value" style={{ textTransform: 'capitalize' }}>
+                  <div className="ad-modal-data-value capitalize">
                     {selectedProperty.status || 'N/A'}
                   </div>
                 </div>
@@ -1375,10 +867,7 @@ export default function AssignedClients() {
                     {String(selectedProperty.status || '').toLowerCase() === 'sold' && (
                       <div>
                         <div className="ad-modal-data-label">Sold Price</div>
-                        <div
-                          className="ad-modal-data-value"
-                          style={{ color: 'var(--primary)' }}
-                        >
+                        <div className="ad-modal-data-value primary">
                           {formatPrice(getPropertySoldPrice(selectedProperty))}
                         </div>
                       </div>
@@ -1388,7 +877,7 @@ export default function AssignedClients() {
               </div>
 
               {String(selectedProperty.status || '').toLowerCase() === 'reserved' && (
-                <div style={{ marginTop: '14px' }}>
+                <div className="ad-modal-subsection">
                   <div className="ad-modal-section-title">Reservation Details</div>
                   <div className="ad-modal-grid">
                     <div>

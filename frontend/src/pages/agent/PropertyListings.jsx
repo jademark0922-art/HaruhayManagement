@@ -1,6 +1,7 @@
 // src/pages/agent/PropertyListingsPage.jsx
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth';
+import '../../styles/layout.css';
 import '../../styles/agent.css';
 import axiosClient from '../../api/axiosClient';
 import {
@@ -218,13 +219,7 @@ export default function PropertyListingsPage() {
   const pageEnd = Math.min(safeCurrentPage * CARDS_PER_PAGE, filteredProperties.length);
 
   return (
-    <div
-      className="agent-dashboard-wrapper"
-      style={{
-        minHeight: 'auto',
-        backgroundColor: 'transparent',
-      }}
-    >
+    <div className="agent-dashboard-wrapper ag-page-wrapper">
       <header className="ad-header">
         <div>
           <div className="ad-subtitle">Property Listings</div>
@@ -232,25 +227,17 @@ export default function PropertyListingsPage() {
         </div>
         <div className="ad-stats">
           <div className="ad-stat-pill available">
-            <div className="ad-dot" />
+            <div className="ad-dot available" />
             Available: {availableCount}
           </div>
         </div>
       </header>
 
       <section className="ad-filters-container">
-        <div
-          className="ad-filters-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-            gap: '16px',
-            width: '100%',
-          }}
-        >
-          <div className="ad-filter-group" style={{ minWidth: 0 }}>
+        <div className="ad-filters-grid">
+          <div className="ad-filter-group">
             <label className="ad-filter-label">SEARCH PROPERTY</label>
-            <div className="ad-input-wrapper" style={{ width: '100%' }}>
+            <div className="ad-input-wrapper">
               <SearchIcon />
               <input
                 type="text"
@@ -260,14 +247,13 @@ export default function PropertyListingsPage() {
               />
             </div>
           </div>
-          <div className="ad-filter-group" style={{ minWidth: 0 }}>
+          <div className="ad-filter-group">
             <label className="ad-filter-label">MAX PRICE (₱)</label>
             <input
               type="number"
               min="0"
               step="1"
               className="ad-number-input"
-              style={{ width: '100%' }}
               placeholder="e.g. 500000"
               value={maxPrice}
               onChange={(e) => setMaxPrice(e.target.value)}
@@ -288,7 +274,7 @@ export default function PropertyListingsPage() {
               </>
             )}
           </span>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div className="ad-filter-actions">
             <button type="button" className="ad-reset-btn" onClick={fetchListings}>
               Refresh
             </button>
@@ -298,36 +284,15 @@ export default function PropertyListingsPage() {
 
       <section className="ad-grid">
         {loading ? (
-          <div
-            style={{
-              padding: '40px',
-              textAlign: 'center',
-              gridColumn: '1 / -1',
-              color: '#6b7280',
-            }}
-          >
+          <div className="ag-grid-message">
             Loading properties from database...
           </div>
         ) : error ? (
-          <div
-            style={{
-              padding: '40px',
-              textAlign: 'center',
-              gridColumn: '1 / -1',
-              color: '#dc2626',
-            }}
-          >
+          <div className="ag-grid-message error">
             {error}
           </div>
         ) : paginatedProperties.length === 0 ? (
-          <div
-            style={{
-              padding: '40px',
-              textAlign: 'center',
-              gridColumn: '1 / -1',
-              color: '#6b7280',
-            }}
-          >
+          <div className="ag-grid-message">
             No available properties found matching your filters.
           </div>
         ) : (
@@ -377,24 +342,13 @@ export default function PropertyListingsPage() {
       {!loading && !error && filteredProperties.length > CARDS_PER_PAGE && (
         <nav
           aria-label="Property listings pagination"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '12px',
-            marginTop: '24px',
-            padding: '14px 20px',
-            background: 'var(--card-bg)',
-            border: '1px solid #e5e7eb',
-            borderRadius: '12px',
-          }}
+          className="ag-pagination-bar card-footer"
         >
           <span className="ad-showing-text">
             Page <b>{safeCurrentPage}</b> of <b>{totalPages}</b>
           </span>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div className="ag-pagination-buttons">
             <button
               type="button"
               className="ad-btn-outline"
@@ -411,8 +365,7 @@ export default function PropertyListingsPage() {
                 <button
                   key={pageNum}
                   type="button"
-                  className={isActive ? 'ad-btn-primary' : 'ad-btn-outline'}
-                  style={{ minWidth: '36px', justifyContent: 'center' }}
+                  className={isActive ? 'ad-btn-primary ad-btn-page' : 'ad-btn-outline ad-btn-page'}
                   onClick={() => setCurrentPage(pageNum)}
                   aria-current={isActive ? 'page' : undefined}
                 >
@@ -507,7 +460,7 @@ export default function PropertyListingsPage() {
                   />
                 ))}
               </div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="ad-gallery-actions">
                 <button
                   type="button"
                   className="ad-btn-outline"
