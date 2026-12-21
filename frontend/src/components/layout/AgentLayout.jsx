@@ -4,6 +4,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import axiosClient from '../../api/axiosClient';
 import logoImg from '../../assets/images/Icon.png';
+import '../../styles/layout.css';
 
 const NAV_ITEMS = [
   { to: '/agent/listings', label: 'Property Listings', icon: 'home' },
@@ -71,9 +72,6 @@ const NavIcon = ({ name }) => {
 export default function AgentLayout() {
   const { signOut, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
-  );
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -81,7 +79,9 @@ export default function AgentLayout() {
 
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+      if (window.innerWidth < 768) {
+        setSidebarOpen(false);
+      }
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
@@ -137,23 +137,10 @@ export default function AgentLayout() {
     }
   };
 
-  const navbarHeight = 64;
-  const sidebarWidth = 260;
-
   return (
     <div className="agent-dashboard-wrapper">
       {/* TOP NAVBAR */}
-      <nav
-        className="ag-navbar"
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: `${navbarHeight}px`,
-          zIndex: 40,
-        }}
-      >
+      <nav className="ag-navbar">
         <div className="ag-nav-left">
           <button
             type="button"
@@ -188,40 +175,17 @@ export default function AgentLayout() {
       </nav>
 
       {/* BODY: SIDEBAR + MAIN CONTENT */}
-      <div
-        className="ag-shell"
-        style={{
-          paddingTop: `${navbarHeight}px`,
-          minHeight: '100dvh',
-        }}
-      >
+      <div className="ag-shell">
         {sidebarOpen && (
           <div
             className="ag-sidebar-backdrop"
-            style={{ zIndex: 29 }}
             onClick={() => setSidebarOpen(false)}
           />
         )}
 
-        <aside
-          className={`ag-sidebar ${sidebarOpen ? 'open' : ''}`}
-          style={{
-            position: 'fixed',
-            top: `${navbarHeight}px`,
-            left: 0,
-            bottom: 0,
-            width: `${sidebarWidth}px`,
-            height: `calc(100dvh - ${navbarHeight}px)`,
-            maxHeight: `calc(100dvh - ${navbarHeight}px)`,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            flexShrink: 0,
-            zIndex: 30,
-          }}
-        >
-          <div className="ag-sidebar-profile-wrap" style={{ flexShrink: 0 }}>
-            <div className="ag-profile ag-sidebar-profile" style={{ cursor: 'default' }}>
+        <aside className={`ag-sidebar ${sidebarOpen ? 'open' : ''}`}>
+          <div className="ag-sidebar-profile-wrap">
+            <div className="ag-profile ag-sidebar-profile">
               <div className="ag-avatar">{profileInitials}</div>
               <div className="ag-user-info">
                 <span className="ag-user-name">{fullProfileName}</span>
@@ -230,15 +194,8 @@ export default function AgentLayout() {
             </div>
           </div>
 
-          <div className="ag-sidebar-label" style={{ flexShrink: 0 }}>Navigation</div>
-          <nav
-            className="ag-sidebar-nav"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              overflowY: 'auto',
-            }}
-          >
+          <div className="ag-sidebar-label">Navigation</div>
+          <nav className="ag-sidebar-nav">
             {NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
@@ -252,7 +209,7 @@ export default function AgentLayout() {
             ))}
           </nav>
 
-          <div className="ag-sidebar-footer" style={{ flexShrink: 0 }}>
+          <div className="ag-sidebar-footer">
             <button
               type="button"
               className="ag-signout ag-sidebar-signout"
@@ -272,15 +229,8 @@ export default function AgentLayout() {
           </div>
         </aside>
 
-        <main
-          className="ag-main"
-          style={{
-            marginLeft: isMobile ? 0 : `${sidebarWidth}px`,
-            marginRight: 0,
-            maxWidth: 'none',
-          }}
-        >
-          <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto' }}>
+        <main className="ag-main">
+          <div>
             <Outlet context={{ displayName: fullProfileName, initials: profileInitials }} />
           </div>
         </main>
@@ -290,7 +240,6 @@ export default function AgentLayout() {
       {showLogoutModal && (
         <div
           className="ag-modal-overlay"
-          style={{ zIndex: 60 }}
           onClick={() => !isLoggingOut && setShowLogoutModal(false)}
         >
           <div className="ag-modal small" onClick={(e) => e.stopPropagation()}>
@@ -310,7 +259,7 @@ export default function AgentLayout() {
                 Are you sure you want to sign out of your account?
               </p>
             </div>
-            <div className="ag-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <div className="ag-modal-footer logout-actions">
               <button
                 type="button"
                 className="ag-btn-outline"
@@ -336,7 +285,6 @@ export default function AgentLayout() {
       {showInfoModal && (
         <div
           className="ag-modal-overlay"
-          style={{ zIndex: 60 }}
           onClick={() => setShowInfoModal(false)}
         >
           <div className="ag-modal small" onClick={(e) => e.stopPropagation()}>
