@@ -9,7 +9,6 @@ import {
   formatApiError,
 } from '../../utils/treasurerHelpers';
 
-// --- ICONS ---
 const SearchIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
 );
@@ -34,9 +33,18 @@ const BookmarkIcon = () => (
 const CloseIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
 );
+const TableViewIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+);
+const GridViewIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+);
 
-const MAX_PHOTO_SIZE_BYTES = 10 * 1024 * 1024; // 10MB per image
+const MAX_PHOTO_SIZE_BYTES = 10 * 1024 * 1024;
 const PAGE_SIZE = 10;
+const GRID_COLS = 8;
+const GRID_ROWS = 10;
+const GRID_PAGE_SIZE = GRID_COLS * GRID_ROWS;
 
 const TIME_OPTIONS = Array.from({ length: 96 }, (_, idx) => {
   const totalMinutes = idx * 15;
@@ -121,6 +129,14 @@ const extractPropertyPhotos = (prop) => {
       return { url, caption: item?.caption || '' };
     })
     .filter(Boolean);
+};
+
+const getShortCellLabel = (prop, fallbackIdx) => {
+  const title = String(prop?.title_no || '').trim();
+  if (!title) return `P${fallbackIdx + 1}`;
+  const parts = title.split(/[-_\s]+/);
+  const last = parts[parts.length - 1] || title;
+  return last.length <= 6 ? last : title.slice(0, 6);
 };
 
 const usePagination = (items, page, setPage, pageSize = PAGE_SIZE) => {
@@ -210,8 +226,419 @@ function PaginationBar({ pagination, onPageChange, label = 'entries' }) {
   );
 }
 
-// Scoped responsive modal & form containment rules so form elements never overflow
 const DYNAMIC_MODAL_STYLES = `
+  .tr-view-switch {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg-muted, #f3f4f6);
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .tr-view-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-light, #4b5563);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .tr-view-btn.active {
+    background: #ffffff;
+    color: var(--text-dark, #111827);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .tr-matrix-shell {
+    display: flex;
+    align-items: stretch;
+    gap: 16px;
+    margin-top: 16px;
+  }
+
+  .tr-matrix-board {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 12px;
+    background: #ffffff;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm, 0 1px 3px rgba(15, 23, 42, 0.05));
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tr-matrix-left {
+    padding: 18px 20px 16px;
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .tr-matrix-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+    font-size: 12px;
+    color: var(--text-light, #6b7280);
+  }
+
+  .tr-matrix-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tr-matrix-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+  }
+
+  .tr-matrix-dot.available { background: #10b981; }
+  .tr-matrix-dot.reserved { background: #f59e0b; }
+  .tr-matrix-dot.sold { background: #6b7280; }
+
+  .tr-matrix-grid-wrap {
+    overflow-x: auto;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tr-matrix-grid {
+    display: grid;
+    grid-template-columns: 34px repeat(8, minmax(56px, 1fr));
+    grid-template-rows: repeat(10, minmax(40px, 1fr)) 24px;
+    gap: 6px;
+    align-items: stretch;
+    min-width: 480px;
+    flex: 1 1 auto;
+  }
+
+  .tr-matrix-row-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #9ca3af;
+    text-align: right;
+    padding-right: 4px;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .tr-matrix-col-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #9ca3af;
+    text-align: center;
+    padding-top: 2px;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .tr-matrix-cell {
+    position: relative;
+    height: 100%;
+    min-height: 40px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+  }
+
+  .tr-matrix-cell:hover {
+    transform: translateY(-1px);
+    filter: brightness(0.97);
+  }
+
+  .tr-matrix-cell.available {
+    background: #d1fae5;
+    color: #065f46;
+    border-color: #a7f3d0;
+  }
+
+  .tr-matrix-cell.reserved {
+    background: #fef3c7;
+    color: #92400e;
+    border-color: #fde68a;
+  }
+
+  .tr-matrix-cell.sold {
+    background: #e5e7eb;
+    color: #374151;
+    border-color: #d1d5db;
+  }
+
+  .tr-matrix-cell.selected {
+    border-color: var(--primary, #15803d);
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(21, 128, 61, 0.35);
+    z-index: 1;
+  }
+
+  .tr-matrix-cell-photo-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: 0.7;
+  }
+
+  .tr-matrix-inspector {
+    flex: 0 0 340px;
+    width: 340px;
+    height: 580px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: var(--shadow-sm, 0 1px 3px rgba(15, 23, 42, 0.06));
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .tr-badge.sold {
+    background: #e5e7eb;
+    color: #374151;
+  }
+
+  .tr-inspector-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .tr-inspector-heading {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-dark, #111827);
+    word-break: break-word;
+  }
+
+  .tr-inspector-sub {
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: var(--text-light, #6b7280);
+    font-weight: 500;
+  }
+
+  .tr-inspector-close-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    background: #ffffff;
+    color: #4b5563;
+    font-size: 15px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .tr-inspector-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 10px 0;
+    border-top: 1px solid #f3f4f6;
+    border-bottom: 1px solid #f3f4f6;
+    flex-shrink: 0;
+  }
+
+  .tr-inspector-meta-label {
+    font-size: 10.5px;
+    color: #9ca3af;
+  }
+
+  .tr-inspector-meta-value {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-dark, #111827);
+    margin-top: 1px;
+    word-break: break-word;
+  }
+
+  .tr-inspector-photo-box {
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #f9fafb;
+    flex-shrink: 0;
+  }
+
+  .tr-inspector-photo-box img {
+    width: 100%;
+    height: 136px;
+    object-fit: cover;
+    display: block;
+  }
+
+  .tr-inspector-photo-empty {
+    height: 136px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: #9ca3af;
+  }
+
+  .tr-inspector-photo-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 8px;
+    background: #ffffff;
+    border-top: 1px solid #f3f4f6;
+  }
+
+  .tr-inspector-thumbs {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .tr-inspector-thumbs img {
+    width: 36px;
+    height: 28px;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1.5px solid #e5e7eb;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .tr-inspector-thumbs img.active {
+    border-color: var(--primary, #15803d);
+  }
+
+  .tr-inspector-download-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .tr-inspector-download-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color, #d1d5db);
+    background: #ffffff;
+    color: var(--text-dark, #111827);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .tr-inspector-download-btn:hover:not(:disabled) {
+    background: #f9fafb;
+  }
+
+  .tr-inspector-description {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .tr-inspector-description-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-dark, #111827);
+  }
+
+  .tr-inspector-description-text {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #374151;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .tr-inspector-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 6px;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 1024px) {
+    .tr-matrix-shell {
+      flex-direction: column;
+    }
+
+    .tr-matrix-board,
+    .tr-matrix-inspector {
+      width: 100%;
+      flex: none;
+      height: auto;
+      max-height: 580px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .tr-matrix-left {
+      padding: 14px 12px;
+    }
+
+    .tr-matrix-grid {
+      grid-template-columns: 28px repeat(4, minmax(60px, 1fr));
+      min-width: 0;
+    }
+
+    .tr-matrix-col-label:nth-child(n + 6) {
+      display: none;
+    }
+  }
+
   .tr-modal-overlay {
     padding: 16px;
     box-sizing: border-box;
@@ -421,7 +848,11 @@ export default function Properties() {
   const [clients, setClients] = useState([]);
   const [agents, setAgents] = useState([]);
 
-  const [propertyStatusFilter, setPropertyStatusFilter] = useState('all'); // 'all' | 'available' | 'reserved'
+  const [viewMode, setViewMode] = useState('table');
+  const [selectedGridPropertyId, setSelectedGridPropertyId] = useState(null);
+  const [inspectorPhotoIndex, setInspectorPhotoIndex] = useState(0);
+
+  const [propertyStatusFilter, setPropertyStatusFilter] = useState('all');
   const [propertySearch, setPropertySearch] = useState('');
   const [soldSearch, setSoldSearch] = useState('');
   const [archivedSearch, setArchivedSearch] = useState('');
@@ -432,6 +863,8 @@ export default function Properties() {
   const [uploadPhotoCaption, setUploadPhotoCaption] = useState('');
   const [downloadingPhotoIndex, setDownloadingPhotoIndex] = useState(null);
   const [downloadingAllPhotos, setDownloadingAllPhotos] = useState(false);
+  const [downloadingInspectorPhoto, setDownloadingInspectorPhoto] = useState(false);
+  const [downloadingInspectorAll, setDownloadingInspectorAll] = useState(false);
 
   const [reserveClientId, setReserveClientId] = useState('');
   const [reserveAgentId, setReserveAgentId] = useState('');
@@ -448,7 +881,6 @@ export default function Properties() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modalType, setModalType] = useState(null);
-  // 'property' | 'property_photos' | 'reserve_property' | 'reservation_details' | 'sold_properties' | 'archived_properties'
   const [editingEntity, setEditingEntity] = useState(null);
   const [noticeModal, setNoticeModal] = useState(null);
   const [confirmModal, setConfirmModal] = useState(null);
@@ -508,7 +940,8 @@ export default function Properties() {
 
   useEffect(() => {
     setPropertiesPage(1);
-  }, [propertySearch, propertyStatusFilter]);
+    setSelectedGridPropertyId(null);
+  }, [propertySearch, propertyStatusFilter, viewMode]);
 
   useEffect(() => {
     setSoldPropertiesPage(1);
@@ -590,8 +1023,8 @@ export default function Properties() {
     };
   }, [nonSoldActiveProperties]);
 
-  const filteredProperties = useMemo(() => {
-    return nonSoldActiveProperties.filter((prop, idx) => {
+  const gridSourceProperties = useMemo(() => {
+    return properties.filter((prop, idx) => {
       const propId = prop.id ?? prop.property_id ?? idx + 1;
       const statusVal = String(prop.status || 'available').toLowerCase();
 
@@ -601,12 +1034,33 @@ export default function Properties() {
 
       return matchesPropertyQuery({ ...prop, _id: propId }, propertySearch);
     });
-  }, [nonSoldActiveProperties, propertyStatusFilter, propertySearch, matchesPropertyQuery]);
+  }, [properties, propertyStatusFilter, propertySearch, matchesPropertyQuery]);
 
+  const activeList = useMemo(() => {
+    if (viewMode === 'grid') return gridSourceProperties;
+    return nonSoldActiveProperties.filter((prop, idx) => {
+      const propId = prop.id ?? prop.property_id ?? idx + 1;
+      const statusVal = String(prop.status || 'available').toLowerCase();
+      if (propertyStatusFilter !== 'all' && statusVal !== propertyStatusFilter) {
+        return false;
+      }
+      return matchesPropertyQuery({ ...prop, _id: propId }, propertySearch);
+    });
+  }, [
+    viewMode,
+    gridSourceProperties,
+    nonSoldActiveProperties,
+    propertyStatusFilter,
+    propertySearch,
+    matchesPropertyQuery,
+  ]);
+
+  const activePageSize = viewMode === 'grid' ? GRID_PAGE_SIZE : PAGE_SIZE;
   const paginatedProperties = usePagination(
-    filteredProperties,
+    activeList,
     propertiesPage,
-    setPropertiesPage
+    setPropertiesPage,
+    activePageSize
   );
   const paginatedSoldProperties = usePagination(
     soldProperties,
@@ -619,13 +1073,34 @@ export default function Properties() {
     setArchivedPropertiesPage
   );
 
-  // Download single photo from Property Photos modal
-  const handleDownloadPropertyPhoto = async (photoUrl, index = 0) => {
+  const selectedGridProperty = useMemo(() => {
+    if (viewMode !== 'grid' || selectedGridPropertyId === null) return null;
+    const found = gridSourceProperties.find((prop, idx) => {
+      const propId = prop.id ?? prop.property_id ?? idx + 1;
+      return Number(propId) === Number(selectedGridPropertyId);
+    });
+    if (!found) return null;
+    const propId = found.id ?? found.property_id ?? 1;
+    return { ...found, id: propId };
+  }, [viewMode, selectedGridPropertyId, gridSourceProperties]);
+
+  const matrixRows = useMemo(() => {
+    const items = paginatedProperties.pageItems;
+    return Array.from({ length: GRID_ROWS }, (_, rowIdx) => {
+      const slice = items.slice(rowIdx * GRID_COLS, (rowIdx + 1) * GRID_COLS);
+      const label = `R${String(GRID_ROWS - rowIdx).padStart(2, '0')}`;
+      return { label, items: slice };
+    });
+  }, [paginatedProperties.pageItems]);
+
+  const handleSelectMatrixCell = (propId) => {
+    setInspectorPhotoIndex(0);
+    setSelectedGridPropertyId((prev) => (Number(prev) === Number(propId) ? null : propId));
+  };
+
+  const triggerPhotoDownload = async (photoUrl, titleFallback, index = 0) => {
     if (!photoUrl) return;
-    setDownloadingPhotoIndex(index);
-    const titleSlug = String(
-      editingEntity?.title_no || `property-${editingEntity?.id || 'photo'}`
-    )
+    const titleSlug = String(titleFallback || 'property_photo')
       .trim()
       .replace(/[^a-zA-Z0-9_-]+/g, '_');
 
@@ -661,6 +1136,18 @@ export default function Properties() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+    }
+  };
+
+  const handleDownloadPropertyPhoto = async (photoUrl, index = 0) => {
+    if (!photoUrl) return;
+    setDownloadingPhotoIndex(index);
+    try {
+      await triggerPhotoDownload(
+        photoUrl,
+        editingEntity?.title_no || `property-${editingEntity?.id || 'photo'}`,
+        index
+      );
     } finally {
       setDownloadingPhotoIndex(null);
     }
@@ -678,7 +1165,36 @@ export default function Properties() {
     }
   };
 
-  // Reserve Property Modal Helpers
+  const handleDownloadInspectorPhoto = async (photoUrl, index = 0) => {
+    if (!photoUrl || !selectedGridProperty) return;
+    setDownloadingInspectorPhoto(true);
+    try {
+      await triggerPhotoDownload(
+        photoUrl,
+        selectedGridProperty.title_no || `property-${selectedGridProperty.id}`,
+        index
+      );
+    } finally {
+      setDownloadingInspectorPhoto(false);
+    }
+  };
+
+  const handleDownloadInspectorAllPhotos = async (photoItems) => {
+    if (!Array.isArray(photoItems) || photoItems.length === 0 || !selectedGridProperty) return;
+    setDownloadingInspectorAll(true);
+    try {
+      for (let i = 0; i < photoItems.length; i += 1) {
+        await triggerPhotoDownload(
+          photoItems[i].url,
+          selectedGridProperty.title_no || `property-${selectedGridProperty.id}`,
+          i
+        );
+      }
+    } finally {
+      setDownloadingInspectorAll(false);
+    }
+  };
+
   const openReservePropertyModal = (prop) => {
     setEditingEntity(prop);
     setReserveClientId('');
@@ -762,7 +1278,7 @@ export default function Properties() {
         setActiveReservationDetail((prev) => ({ ...(prev || {}), ...fetched }));
       }
     } catch {
-      // Keep cached reservation if endpoint fallback is used
+      // Fallback to cached reservation
     } finally {
       setLoadingReservationDetail(false);
     }
@@ -959,6 +1475,9 @@ export default function Properties() {
       async () => {
         try {
           await axiosClient.put(`/properties/${prop.id}/archive`);
+          if (Number(selectedGridPropertyId) === Number(prop.id)) {
+            setSelectedGridPropertyId(null);
+          }
           fetchPropertiesData();
         } catch (err) {
           showNotice('Archive Failed', formatApiError(err, 'Unable to archive property.'));
@@ -1025,6 +1544,19 @@ export default function Properties() {
     return TIME_OPTIONS;
   }, [reserveExpiryTime]);
 
+  const inspectorPhotos = useMemo(
+    () => (selectedGridProperty ? extractPropertyPhotos(selectedGridProperty) : []),
+    [selectedGridProperty]
+  );
+
+  const activeInspectorPhoto =
+    inspectorPhotos[inspectorPhotoIndex] || inspectorPhotos[0] || null;
+
+  const selectedPropertyReservation = useMemo(() => {
+    if (!selectedGridProperty) return null;
+    return reservationsByPropertyId.get(Number(selectedGridProperty.id)) || null;
+  }, [selectedGridProperty, reservationsByPropertyId]);
+
   return (
     <div>
       <style>{DYNAMIC_MODAL_STYLES}</style>
@@ -1044,6 +1576,24 @@ export default function Properties() {
         <div className="tr-section-title">
           <span>Properties Inventory</span>
           <div className="tr-btn-group">
+            <div className="tr-view-switch" role="group" aria-label="Property layout view">
+              <button
+                type="button"
+                className={`tr-view-btn ${viewMode === 'table' ? 'active' : ''}`}
+                onClick={() => setViewMode('table')}
+              >
+                <TableViewIcon />
+                <span>Table</span>
+              </button>
+              <button
+                type="button"
+                className={`tr-view-btn ${viewMode === 'grid' ? 'active' : ''}`}
+                onClick={() => setViewMode('grid')}
+              >
+                <GridViewIcon />
+                <span>Grid</span>
+              </button>
+            </div>
             <button
               type="button"
               className="tr-btn-primary"
@@ -1128,115 +1678,356 @@ export default function Properties() {
           </div>
         </div>
 
-        <div className="tr-table-wrapper">
-          <table className="tr-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Title No.</th>
-                <th>Location</th>
-                <th>Area (sqm)</th>
-                <th>Asking Price</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center' }}>
-                    Loading properties...
-                  </td>
-                </tr>
-              ) : paginatedProperties.pageItems.length === 0 ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center' }}>
-                    No properties found.
-                  </td>
-                </tr>
-              ) : (
-                paginatedProperties.pageItems.map((prop, idx) => {
-                  const propId = prop.id ?? prop.property_id ?? idx + 1;
-                  const statusVal = String(prop.status || 'available').toLowerCase();
-                  const areaVal = prop.area_sqm ?? prop.lot_area;
-                  const priceVal = prop.asking_price ?? prop.price;
-                  const photoCount = extractPropertyPhotos(prop).length;
-                  return (
-                    <tr key={propId}>
-                      <td>PR-{String(propId).padStart(4, '0')}</td>
-                      <td style={{ fontWeight: 600 }}>{prop.title_no || '—'}</td>
-                      <td>{prop.location || '—'}</td>
-                      <td>
-                        {areaVal !== undefined && areaVal !== null ? `${areaVal} sqm` : '—'}
-                      </td>
-                      <td>{formatPrice(priceVal)}</td>
-                      <td>
-                        <span className={`tr-badge ${statusVal}`}>{statusVal}</span>
-                      </td>
-                      <td>
-                        <div className="tr-btn-group">
-                          {statusVal === 'available' ? (
-                            <button
-                              type="button"
-                              className="tr-btn-warn"
-                              onClick={() => openReservePropertyModal({ ...prop, id: propId })}
-                              title="Reserve Property for Client & Agent"
-                            >
-                              <BookmarkIcon />
-                              <span>Reserve</span>
-                            </button>
-                          ) : statusVal === 'reserved' ? (
-                            <button
-                              type="button"
-                              className="tr-btn-warn"
-                              onClick={() =>
-                                openReservationDetailsModal({ ...prop, id: propId })
-                              }
-                              title="View or Cancel Reservation"
-                            >
-                              <BookmarkIcon />
-                              <span>Reservation</span>
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="tr-btn-neutral"
-                            onClick={() => {
-                              clearPhotoPickers();
-                              setEditingEntity({ ...prop, id: propId });
-                              setModalType('property_photos');
-                            }}
-                            title="View, Download, or Upload Property Photos"
-                          >
-                            <ImageIcon />
-                            <span>Photos{photoCount > 0 ? ` (${photoCount})` : ''}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="tr-btn-danger"
-                            onClick={() => handleArchiveProperty({ ...prop, id: propId })}
-                            title="Archive Property"
-                          >
-                            <ArchiveIcon />
-                            <span>Archive</span>
-                          </button>
-                        </div>
+        {viewMode === 'table' && (
+          <>
+            <div className="tr-table-wrapper">
+              <table className="tr-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Title No.</th>
+                    <th>Location</th>
+                    <th>Area (sqm)</th>
+                    <th>Asking Price</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan="7" style={{ textAlign: 'center' }}>
+                        Loading properties...
                       </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-        {!loading && (
-          <PaginationBar
-            pagination={paginatedProperties}
-            onPageChange={setPropertiesPage}
-            label="properties"
-          />
+                  ) : paginatedProperties.pageItems.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" style={{ textAlign: 'center' }}>
+                        No properties found.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedProperties.pageItems.map((prop, idx) => {
+                      const propId = prop.id ?? prop.property_id ?? idx + 1;
+                      const statusVal = String(prop.status || 'available').toLowerCase();
+                      const areaVal = prop.area_sqm ?? prop.lot_area;
+                      const priceVal = prop.asking_price ?? prop.price;
+                      const photoCount = extractPropertyPhotos(prop).length;
+                      return (
+                        <tr key={propId}>
+                          <td>PR-{String(propId).padStart(4, '0')}</td>
+                          <td style={{ fontWeight: 600 }}>{prop.title_no || '—'}</td>
+                          <td>{prop.location || '—'}</td>
+                          <td>
+                            {areaVal !== undefined && areaVal !== null ? `${areaVal} sqm` : '—'}
+                          </td>
+                          <td>{formatPrice(priceVal)}</td>
+                          <td>
+                            <span className={`tr-badge ${statusVal}`}>{statusVal}</span>
+                          </td>
+                          <td>
+                            <div className="tr-btn-group">
+                              {statusVal === 'available' ? (
+                                <button
+                                  type="button"
+                                  className="tr-btn-warn"
+                                  onClick={() => openReservePropertyModal({ ...prop, id: propId })}
+                                  title="Reserve Property for Client & Agent"
+                                >
+                                  <BookmarkIcon />
+                                  <span>Reserve</span>
+                                </button>
+                              ) : statusVal === 'reserved' ? (
+                                <button
+                                  type="button"
+                                  className="tr-btn-warn"
+                                  onClick={() =>
+                                    openReservationDetailsModal({ ...prop, id: propId })
+                                  }
+                                  title="View or Cancel Reservation"
+                                >
+                                  <BookmarkIcon />
+                                  <span>Reservation</span>
+                                </button>
+                              ) : null}
+                              <button
+                                type="button"
+                                className="tr-btn-neutral"
+                                onClick={() => {
+                                  clearPhotoPickers();
+                                  setEditingEntity({ ...prop, id: propId });
+                                  setModalType('property_photos');
+                                }}
+                                title="View, Download, or Upload Property Photos"
+                              >
+                                <ImageIcon />
+                                <span>Photos{photoCount > 0 ? ` (${photoCount})` : ''}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="tr-btn-danger"
+                                onClick={() => handleArchiveProperty({ ...prop, id: propId })}
+                                title="Archive Property"
+                              >
+                                <ArchiveIcon />
+                                <span>Archive</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {!loading && (
+              <PaginationBar
+                pagination={paginatedProperties}
+                onPageChange={setPropertiesPage}
+                label="properties"
+              />
+            )}
+          </>
         )}
       </div>
+
+      {viewMode === 'grid' && (
+        <section className="tr-matrix-shell" aria-label="Property inventory grid">
+          <div className="tr-matrix-board">
+            <div className="tr-matrix-left">
+              <div className="tr-matrix-legend">
+                <span className="tr-matrix-legend-item">
+                  <span className="tr-matrix-dot available" /> Available {propertyCounts.available}
+                </span>
+                <span className="tr-matrix-legend-item">
+                  <span className="tr-matrix-dot reserved" /> Reserved {propertyCounts.reserved}
+                </span>
+                <span className="tr-matrix-legend-item">
+                  <span className="tr-matrix-dot sold" /> Sold {soldProperties.length}
+                </span>
+              </div>
+
+              {loading ? (
+                <div className="tr-empty-message">Loading properties...</div>
+              ) : (
+                <div className="tr-matrix-grid-wrap">
+                  <div className="tr-matrix-grid">
+                    {matrixRows.map((row, rIdx) => (
+                      <FragmentMatrixRow
+                        key={`row-${rIdx}`}
+                        row={row}
+                        rIdx={rIdx}
+                        selectedGridPropertyId={selectedGridProperty?.id}
+                        onSelect={handleSelectMatrixCell}
+                      />
+                    ))}
+
+                    <span className="tr-matrix-row-label" aria-hidden="true" />
+                    {Array.from({ length: GRID_COLS }, (_, colIdx) => (
+                      <span key={`col-${colIdx}`} className="tr-matrix-col-label">
+                        {String.fromCharCode(65 + colIdx)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {!loading && (
+                <PaginationBar
+                  pagination={paginatedProperties}
+                  onPageChange={setPropertiesPage}
+                  label="properties"
+                />
+              )}
+            </div>
+          </div>
+
+          {selectedGridProperty && (
+            <aside className="tr-matrix-inspector" aria-label="Selected property details">
+              <div className="tr-inspector-top">
+                <span
+                  className={`tr-badge ${String(selectedGridProperty.status || 'available').toLowerCase()}`}
+                >
+                  {String(selectedGridProperty.status || 'available').toLowerCase()}
+                </span>
+                <button
+                  type="button"
+                  className="tr-inspector-close-btn"
+                  onClick={() => setSelectedGridPropertyId(null)}
+                  aria-label="Close property details"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div>
+                <h3 className="tr-inspector-heading">
+                  {selectedGridProperty.title_no || 'Untitled Property'}
+                </h3>
+                <p className="tr-inspector-sub">
+                  PR-{String(selectedGridProperty.id).padStart(4, '0')} ·{' '}
+                  {selectedGridProperty.area_sqm ?? selectedGridProperty.lot_area ?? '—'} sqm
+                </p>
+              </div>
+
+              <div className="tr-inspector-meta-grid">
+                <div>
+                  <div className="tr-inspector-meta-label">Asking price</div>
+                  <div className="tr-inspector-meta-value">
+                    {formatPrice(
+                      selectedGridProperty.asking_price ?? selectedGridProperty.price
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <div className="tr-inspector-meta-label">Reserved for</div>
+                  <div className="tr-inspector-meta-value">
+                    {selectedPropertyReservation?.client_name ||
+                      selectedPropertyReservation?.reserved_for ||
+                      '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="tr-inspector-meta-label">Location</div>
+                  <div className="tr-inspector-meta-value">
+                    {selectedGridProperty.location || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="tr-inspector-meta-label">Photos</div>
+                  <div className="tr-inspector-meta-value">
+                    {inspectorPhotos.length} attached
+                  </div>
+                </div>
+              </div>
+
+              <div className="tr-inspector-photo-box">
+                {activeInspectorPhoto?.url ? (
+                  <img
+                    src={activeInspectorPhoto.url}
+                    alt={selectedGridProperty.title_no || 'Property preview'}
+                  />
+                ) : (
+                  <div className="tr-inspector-photo-empty">
+                    <ImageIcon />
+                    <span>No property photos attached</span>
+                  </div>
+                )}
+                {inspectorPhotos.length > 0 && (
+                  <div className="tr-inspector-photo-toolbar">
+                    <div className="tr-inspector-thumbs">
+                      {inspectorPhotos.map((p, idx) => (
+                        <img
+                          key={`${p.url}-${idx}`}
+                          src={p.url}
+                          alt={p.caption || `Thumbnail ${idx + 1}`}
+                          className={idx === inspectorPhotoIndex ? 'active' : ''}
+                          onClick={() => setInspectorPhotoIndex(idx)}
+                        />
+                      ))}
+                    </div>
+                    <div className="tr-inspector-download-actions">
+                      <button
+                        type="button"
+                        className="tr-inspector-download-btn"
+                        disabled={downloadingInspectorPhoto || !activeInspectorPhoto?.url}
+                        onClick={() =>
+                          handleDownloadInspectorPhoto(
+                            activeInspectorPhoto?.url,
+                            inspectorPhotoIndex
+                          )
+                        }
+                        title="Download selected photo"
+                      >
+                        <DownloadIcon />
+                        <span>{downloadingInspectorPhoto ? 'Saving...' : 'Download'}</span>
+                      </button>
+                      {inspectorPhotos.length > 1 && (
+                        <button
+                          type="button"
+                          className="tr-inspector-download-btn"
+                          disabled={downloadingInspectorAll}
+                          onClick={() => handleDownloadInspectorAllPhotos(inspectorPhotos)}
+                          title="Download all photos"
+                        >
+                          <span>{downloadingInspectorAll ? 'Saving...' : 'All'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="tr-inspector-description">
+                <div className="tr-inspector-description-title">Description</div>
+                <div className="tr-inspector-description-text">
+                  {selectedGridProperty.description?.trim()
+                    ? selectedGridProperty.description
+                    : 'No description provided.'}
+                </div>
+                {selectedPropertyReservation && (
+                  <div className="tr-inspector-description-text" style={{ marginTop: '4px' }}>
+                    Reserved by {selectedPropertyReservation.agent_name || 'Assigned agent'}
+                    {selectedPropertyReservation.reserved_at
+                      ? ` · ${formatDateTime(selectedPropertyReservation.reserved_at)}`
+                      : ''}
+                    {selectedPropertyReservation.expires_at
+                      ? ` · Expires ${formatDateTime(selectedPropertyReservation.expires_at)}`
+                      : ''}
+                  </div>
+                )}
+              </div>
+
+              <div className="tr-inspector-actions">
+                {String(selectedGridProperty.status || 'available').toLowerCase() ===
+                'available' ? (
+                  <button
+                    type="button"
+                    className="tr-btn-warn"
+                    onClick={() => openReservePropertyModal(selectedGridProperty)}
+                  >
+                    <BookmarkIcon />
+                    <span>Reserve</span>
+                  </button>
+                ) : String(selectedGridProperty.status || '').toLowerCase() ===
+                  'reserved' ? (
+                  <button
+                    type="button"
+                    className="tr-btn-warn"
+                    onClick={() => openReservationDetailsModal(selectedGridProperty)}
+                  >
+                    <BookmarkIcon />
+                    <span>Reservation</span>
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  className="tr-btn-neutral"
+                  onClick={() => {
+                    clearPhotoPickers();
+                    setEditingEntity(selectedGridProperty);
+                    setModalType('property_photos');
+                  }}
+                >
+                  <ImageIcon />
+                  <span>Photos</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="tr-btn-danger"
+                  onClick={() => handleArchiveProperty(selectedGridProperty)}
+                >
+                  <ArchiveIcon />
+                  <span>Archive</span>
+                </button>
+              </div>
+            </aside>
+          )}
+        </section>
+      )}
 
       {/* RESERVE PROPERTY MODAL */}
       {modalType === 'reserve_property' && editingEntity && (
@@ -2101,5 +2892,40 @@ export default function Properties() {
         </div>
       )}
     </div>
+  );
+}
+
+function FragmentMatrixRow({ row, rIdx, selectedGridPropertyId, onSelect }) {
+  return (
+    <>
+      <span className="tr-matrix-row-label">{row.label}</span>
+      {Array.from({ length: GRID_COLS }, (_, colIdx) => {
+        const prop = row.items[colIdx];
+        if (!prop) {
+          return <span key={`empty-${rIdx}-${colIdx}`} aria-hidden="true" />;
+        }
+        const propId = prop.id ?? prop.property_id ?? rIdx * GRID_COLS + colIdx + 1;
+        const statusVal = String(prop.status || 'available').toLowerCase();
+        const isSelected =
+          selectedGridPropertyId !== null &&
+          selectedGridPropertyId !== undefined &&
+          Number(selectedGridPropertyId) === Number(propId);
+        const hasPhotos = extractPropertyPhotos(prop).length > 0;
+        const label = getShortCellLabel(prop, rIdx * GRID_COLS + colIdx);
+
+        return (
+          <button
+            key={propId}
+            type="button"
+            className={`tr-matrix-cell ${statusVal} ${isSelected ? 'selected' : ''}`}
+            onClick={() => onSelect(propId)}
+            title={`${prop.title_no || `PR-${propId}`} · ${prop.location || '—'} · ${statusVal}`}
+          >
+            {hasPhotos && <span className="tr-matrix-cell-photo-dot" aria-hidden="true" />}
+            <span>{label}</span>
+          </button>
+        );
+      })}
+    </>
   );
 }
